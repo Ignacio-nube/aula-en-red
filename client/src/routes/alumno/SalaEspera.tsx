@@ -16,6 +16,7 @@ import { useLiviano } from '@/lib/liviano';
 import { useCortado, useSocket } from '@/lib/socket';
 import { cn } from '@/lib/utils';
 import { definicionDe } from '@/actividades/registro';
+import { BotonRetar, DialogoRetos } from '@/actividades/retos/Sala';
 import { useActividad } from '@/lib/actividad';
 import { BarraParticipacion } from './BarraParticipacion';
 import { DriveLibre } from './DriveLibre';
@@ -46,11 +47,16 @@ export function SalaEspera({ token, alumno, nombreCurso, onSalir, onActualizar }
   const mano = useMiMano(socket);
   const encuesta = useEncuesta(socket);
   const atencion = useAtencion(socket);
-  const actividad = useActividad(socket);
+  const recibida = useActividad(socket);
+  // Los retos están de fondo: mientras no juega ninguno, la sala de espera sigue como siempre.
+  const retos = recibida.estado?.tipo === 'retos' ? recibida.estado : null;
+  const actividad = retos && !retos.vista.yo?.duelo ? { ...recibida, estado: null } : recibida;
+  const [eligiendoRival, setEligiendoRival] = useState(false);
   const Actividad = actividad.estado ? definicionDe(actividad.estado).Alumno : null;
   // Una actividad terminada (mostrando resultados) se puede dejar: no hay nada que perder.
   const actividadEnCurso = actividad.estado ? definicionDe(actividad.estado).enCurso(actividad.estado) : false;
   const enJuego = estado !== null;
+  const sinEncabezado = !enJuego && actividad.estado !== null && definicionDe(actividad.estado).barraPropia === true;
   // Lo que esté pasando en la clase. Prioridad: quiz, actividad, encuesta, presentación, espera.
   const ocupado = enJuego || actividad.estado !== null || presentacion !== null || encuesta !== null;
   // Su Drive, para practicar mientras espera: si arranca algo de la clase, eso tiene prioridad.
@@ -88,7 +94,7 @@ export function SalaEspera({ token, alumno, nombreCurso, onSalir, onActualizar }
     <div className={cn('relative flex h-dvh flex-col overflow-hidden', sobreOscuro && 'dark text-foreground')}>
       {/* Mientras elige el emoji, el fondo se queda quieto y se apaga: no compite con la grilla. */}
       {esperando && <FondoEspera fondo={fondo} quieto={liviano} pausado={editando} apagado={editando} />}
-      <div className={cn('relative flex items-center justify-between gap-4 px-4 sm:px-6', compacto ? 'py-2' : 'py-4')}>
+      <div className={cn('relative flex items-center justify-between gap-4 px-4 sm:px-6', compacto ? 'py-2' : 'py-4', sinEncabezado && 'hidden')}>
         <div data-koi-avoid className="vidrio flex items-center gap-3 rounded-full py-1.5 pr-5 pl-2 shadow-[var(--pd-sombra-tarjeta)]">
           {pastilla}
         </div>
@@ -101,7 +107,7 @@ export function SalaEspera({ token, alumno, nombreCurso, onSalir, onActualizar }
       {enJuego ? (
         <JuegoAlumno estado={estado} recibido={recibido} socket={socket} alumno={alumno} />
       ) : Actividad && actividad.estado ? (
-        <Actividad estado={actividad.estado} recibido={actividad.recibido} socket={socket} alumno={alumno} token={token} />
+        <Actividad estado={actividad.estado} recibido={actividad.recibido} socket={socket} alumno={alumno} token={token} mano={mano} />
       ) : encuesta ? (
         <EncuestaAlumno encuesta={encuesta} socket={socket} />
       ) : presentacion ? (
@@ -112,12 +118,19 @@ export function SalaEspera({ token, alumno, nombreCurso, onSalir, onActualizar }
         <ElegirEmoji onVolver={cerrarEmoji} token={token} alumno={alumno} onGuardado={onActualizar} />
       ) : (
         <Espera alumno={alumno} nombreCurso={nombreCurso} conEstanque={conEstanque} ayuda={AYUDA_FONDO[fondo]} onEditar={() => setEditando(true)}>
-          <Button size="lg" variant="outline" className="vidrio mx-auto rounded-full" onClick={() => setEnDrive(true)}>
-            <HardDrive data-icon="inline-start" />
-            Abrir mi Drive
-          </Button>
+          <div className="flex flex-wrap justify-center gap-3">
+            {retos && <BotonRetar onClick={() => setEligiendoRival(true)} />}
+            <Button size="lg" variant="outline" className="vidrio rounded-full" onClick={() => setEnDrive(true)}>
+              <HardDrive data-icon="inline-start" />
+              Abrir mi Drive
+            </Button>
+          </div>
           <BarraParticipacion socket={socket} mano={mano} className="justify-center" />
         </Espera>
+      )}
+
+      {retos && !enJuego && !presentacion && !encuesta && (
+        <DialogoRetos estado={retos} recibido={recibida.recibido} socket={socket} eligiendo={eligiendoRival && !retos.vista.yo?.duelo} onCerrar={() => setEligiendoRival(false)} />
       )}
 
       <PantallaAtencion atencion={atencion} />
@@ -183,14 +196,14 @@ function Espera({
   return (
     // Centrado con my-auto (no justify-center): si no entra en pantallas bajas, arranca desde arriba y se
     // scrollea, en vez de quedar el pin cortado debajo del encabezado. El pt deja lugar al vaivén del pin.
-    <div className="relative flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 pt-4 pb-20 text-center bajo:pb-14">
-      <div data-koi-avoid className="my-auto flex flex-col items-center gap-6 bajo:gap-3">
+    <div className="relative flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-4 pt-4 pb-20 text-center medio:pt-2 medio:pb-16 bajo:pb-14">
+      <div data-koi-avoid className="my-auto flex flex-col items-center gap-6 medio:gap-4 bajo:gap-3">
         <motion.button
           type="button"
           onClick={onEditar}
           aria-label="Cambiar tu emoji"
           title="Cambiar tu emoji"
-          className="group relative rounded-full outline-none focus-visible:ring-4 focus-visible:ring-ring/50 bajo:-my-3 bajo:scale-75"
+          className="group relative rounded-full outline-none focus-visible:ring-4 focus-visible:ring-ring/50 medio:-my-4 medio:scale-80 bajo:-my-3 bajo:scale-75"
           animate={conEstanque ? { y: [0, -8, 0] } : undefined}
           transition={{ duration: 4, ease: 'easeInOut', repeat: Infinity }}
           whileTap={{ scale: 0.94 }}
@@ -202,7 +215,7 @@ function Espera({
         </motion.button>
         <div className="flex flex-col gap-3">
           <p className="text-xl font-semibold text-muted-foreground sm:text-2xl">Hola, {primerNombre}</p>
-          <h1 className="text-4xl font-extrabold text-balance sm:text-6xl bajo:text-3xl">
+          <h1 className="text-4xl font-extrabold text-balance sm:text-6xl medio:text-5xl bajo:text-3xl">
             Esperando al profe
             <Puntitos animar={conEstanque} />
           </h1>

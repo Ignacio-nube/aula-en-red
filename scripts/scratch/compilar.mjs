@@ -7,7 +7,7 @@
 //
 // Resultado (no va al repo, está en .gitignore):
 //   scratch/editor/      el editor compilado, que el servidor sirve en /scratch
-//   scratch/biblioteca/  los archivos de la biblioteca (<md5>.<ext>)
+//   scratch/biblioteca/  los archivos de la biblioteca (<md5>.<ext>) y sus miniaturas
 //   scratch/.fuente/     el código de TurboWarp (se puede borrar después; se vuelve a bajar)
 //
 // Para actualizar TurboWarp: cambiar COMMIT (y revisar que los PARCHES sigan aplicando).
@@ -17,6 +17,8 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
+import sharp from 'sharp';
 
 const REPO = 'https://github.com/TurboWarp/scratch-gui.git';
 /** Commit de la rama develop de TurboWarp/scratch-gui. */
@@ -31,9 +33,10 @@ const DIR = path.join(RAIZ, 'scratch');
 const FUENTE = path.join(DIR, '.fuente');
 const EDITOR = path.join(DIR, 'editor');
 const BIBLIOTECA = path.join(DIR, 'biblioteca');
+const MINIATURAS = path.join(BIBLIOTECA, 'miniaturas');
 
 /**
- * Cambios al código de TurboWarp para que no pida nada a internet. Cada `buscar` tiene que aparecer
+ * Cambios al código de TurboWarp para que no pida nada a internet y quede limpio para dar clase. Cada `buscar` tiene que aparecer
  * tal cual: si TurboWarp lo cambió, el script se frena y avisa (mejor eso que un editor que se cuelga
  * en el aula esperando a un servidor que no responde).
  */
@@ -55,15 +58,17 @@ const PARCHES = [
   },
   {
     archivo: 'src/lib/project-fetcher-hoc.jsx',
-    porque: 'Los disfraces y sonidos de la biblioteca se piden al servidor del aula, no a assets.scratch.mit.edu.',
+    porque:
+      'Los disfraces y sonidos de la biblioteca se piden al servidor del aula, no a assets.scratch.mit.edu. ' +
+      'La dirección va completa: se piden desde un worker, donde una relativa falla y se reintenta durante 5 a 15 segundos.',
     buscar: "assetHost: 'https://assets.scratch.mit.edu',",
-    poner: "assetHost: process.env.ROOT + 'biblioteca',",
+    poner: "assetHost: location.origin + process.env.ROOT + 'biblioteca',",
   },
   {
     archivo: 'src/containers/library-item.jsx',
-    porque: 'Las miniaturas de la biblioteca, también desde el servidor del aula.',
+    porque: 'Las miniaturas de la biblioteca, también desde el servidor del aula (y achicadas: los originales pesan mucho).',
     buscar: '`https://cdn.assets.scratch.mit.edu/internalapi/asset/${iconMd5}/get/`',
-    poner: '`${process.env.ROOT}biblioteca/internalapi/asset/${iconMd5}/get/`',
+    poner: '`${process.env.ROOT}biblioteca/miniaturas/${iconMd5}`',
   },
   {
     archivo: 'src/containers/extension-library.jsx',
@@ -114,8 +119,96 @@ const PARCHES = [
   {
     archivo: 'src/playground/render-gui.jsx',
     porque: 'Variables en la nube: no hay servidor de nube en el aula.',
+    buscar: '        canUseCloud\n',
+    poner: '        canUseCloud={false}\n',
+  },
+  {
+    archivo: 'src/playground/render-gui.jsx',
+    porque: 'La dirección del servidor de la nube.',
     buscar: "|| 'wss://clouddata.turbowarp.org'",
     poner: "|| ''",
+  },
+  {
+    archivo: 'src/components/menu-bar/menu-bar.jsx',
+    porque: 'Sin el cartel de novedades de TurboWarp (en inglés, tapa parte del editor y hay que cerrarlo en cada compu).',
+    buscar: '                <TWNews />\n',
+    poner: '',
+  },
+  {
+    archivo: 'src/components/menu-bar/menu-bar.jsx',
+    porque: 'La importación del cartel de novedades, que ya no se usa.',
+    buscar: "import TWNews from './tw-news.jsx';\n",
+    poner: '',
+  },
+  {
+    archivo: 'src/components/gui/gui.jsx',
+    porque: 'Alto mínimo más bajo: en las notebooks chicas, con 640 hay que scrollear o poner pantalla completa.',
+    buscar: 'minHeight: 640 +',
+    poner: 'minHeight: 540 +',
+  },
+  {
+    archivo: 'src/reducers/stage-size.js',
+    porque:
+      'En pantallas bajas arranca con el escenario chico: si no, la lista de personajes casi no se ve. ' +
+      'Se cambia con los botones de siempre.',
+    buscar: 'stageSize: STAGE_DISPLAY_SIZES.full',
+    poner: 'stageSize: window.innerHeight > 0 && window.innerHeight < 700 ? STAGE_DISPLAY_SIZES.small : STAGE_DISPLAY_SIZES.full',
+  },
+  {
+    archivo: 'src/components/menu-bar/settings-menu.jsx',
+    porque: 'El menú "Settings" no está traducido al español.',
+    buscar: 'defaultMessage="Settings"',
+    poner: 'defaultMessage="Ajustes"',
+  },
+  {
+    archivo: 'src/components/menu-bar/settings-menu.jsx',
+    porque: 'Con otro id, para que use el texto de arriba.',
+    buscar: 'id="gui.menuBar.settings"',
+    poner: 'id="aula.menuBar.ajustes"',
+  },
+  {
+    archivo: 'src/playground/render-interface.jsx',
+    porque: 'Sin el botón "Addons": abre otra pestaña con opciones que cambian el editor.',
+    buscar: '                        onClickAddonSettings={handleClickAddonSettings}\n                        onUpdateProjectTitle',
+    poner: '                        onUpdateProjectTitle',
+  },
+  {
+    archivo: 'src/components/menu-bar/menu-bar.jsx',
+    porque: 'Sin el botón "Avanzado".',
+    buscar: '{this.props.onClickSettingsModal && (',
+    poner: '{false && (',
+  },
+  {
+    archivo: 'src/components/menu-bar/menu-bar.jsx',
+    porque: 'Sin "Empaquetar proyecto": necesita internet.',
+    buscar: '{this.props.onClickPackager && (',
+    poner: '{false && (',
+  },
+  {
+    archivo: 'src/components/menu-bar/menu-bar.jsx',
+    porque: 'Sin "Cambiar nombre de usuario" ni "Variables en la nube" en el menú Editar.',
+    buscar: '<ChangeUsername>{changeUsername => (',
+    poner: '{false && <React.Fragment><ChangeUsername>{changeUsername => (',
+  },
+  {
+    archivo: 'src/components/menu-bar/menu-bar.jsx',
+    porque: 'Cierre del parche de arriba, y sin "Configuración avanzada", que viene después.',
+    buscar:
+      ')}</CloudVariablesToggler>\n                                </MenuSection>\n                                <MenuSection>\n' +
+      '                                    <MenuItem onClick={this.props.onClickSettingsModal}>',
+    poner:
+      ')}</CloudVariablesToggler></React.Fragment>}\n                                </MenuSection>\n                                {false && <MenuSection>\n' +
+      '                                    <MenuItem onClick={this.props.onClickSettingsModal}>',
+  },
+  {
+    archivo: 'src/components/menu-bar/menu-bar.jsx',
+    porque: 'Cierre de "Configuración avanzada".',
+    buscar:
+      'id="tw.menuBar.moreSettings"\n                                        />\n                                    </MenuItem>\n' +
+      '                                </MenuSection>',
+    poner:
+      'id="tw.menuBar.moreSettings"\n                                        />\n                                    </MenuItem>\n' +
+      '                                </MenuSection>}',
   },
 ];
 
@@ -167,7 +260,7 @@ function instalar() {
 }
 
 function parchear() {
-  paso('Parches para que funcione sin internet');
+  paso('Parches para que funcione sin internet y quede limpio para la clase');
   for (const p of PARCHES) {
     const ruta = path.join(FUENTE, p.archivo);
     const texto = readFileSync(ruta, 'utf8').replace(/\r\n/g, '\n');
@@ -280,6 +373,41 @@ async function bajarBiblioteca() {
   if (fallas.length) throw new Error(`No se pudieron bajar ${fallas.length} archivos (volvé a correr el script para reintentar):\n  ${fallas.slice(0, 10).join('\n  ')}`);
 }
 
+/** Las miniaturas que se ven al elegir un personaje o un fondo: 100 px de alto en pantalla, al doble por si hay zoom. */
+async function hacerMiniaturas() {
+  const lista = archivosDeBiblioteca().filter((m) => /\.(svg|png|jpg|jpeg|bmp|gif)$/.test(m));
+  const faltan = lista.filter((m) => !existsSync(path.join(MINIATURAS, `${m}.webp`)));
+  paso(`Miniaturas de la biblioteca (${faltan.length} de ${lista.length})`);
+  mkdirSync(MINIATURAS, { recursive: true });
+  let fallas = 0;
+  for (const m of faltan) {
+    try {
+      const datos = await sharp(path.join(BIBLIOTECA, m), { density: 144 })
+        .resize({ width: 280, height: 200, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 80 })
+        .toBuffer();
+      writeFileSync(path.join(MINIATURAS, `${m}.webp`), datos);
+    } catch (err) {
+      // No es grave: el servidor manda el original.
+      fallas++;
+      console.log(`  ! ${m}: ${err.message}`);
+    }
+  }
+  console.log(`  ✓ ${faltan.length - fallas} hechas${fallas ? `, ${fallas} quedan con el original` : ''}`);
+}
+
+/** Deja un .gz al lado de cada archivo de texto: el servidor manda ese, que pesa la cuarta parte. */
+function comprimir(dir) {
+  for (const nombre of readdirSyncSeguro(dir)) {
+    const ruta = path.join(dir, nombre);
+    const s = statSync(ruta);
+    if (s.isDirectory()) comprimir(ruta);
+    else if (/\.(js|css|svg|json)$/.test(nombre) && s.size > 1024 && !existsSync(`${ruta}.gz`)) {
+      writeFileSync(`${ruta}.gz`, gzipSync(readFileSync(ruta), { level: 9 }));
+    }
+  }
+}
+
 function pesoDe(dir) {
   let total = 0;
   for (const nombre of readdirSyncSeguro(dir)) {
@@ -305,6 +433,10 @@ try {
     bajarFuente();
   }
   await bajarBiblioteca();
+  await hacerMiniaturas();
+  paso('Comprimiendo para que viaje rápido por el WiFi');
+  comprimir(EDITOR);
+  comprimir(BIBLIOTECA);
   writeFileSync(
     path.join(DIR, 'VERSION.json'),
     JSON.stringify({ editor: 'TurboWarp/scratch-gui', repo: REPO, commit: COMMIT, compilado: new Date().toISOString() }, null, 2) + '\n',

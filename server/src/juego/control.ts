@@ -104,7 +104,7 @@ const ERROR_PRESENTANDO = 'Hay una presentación en curso. Terminala antes de em
 const ERROR_ACTIVIDAD = 'Hay una actividad en curso (por ejemplo, una carrera de tipeo). Terminala antes de empezar un quiz.';
 
 export function controlar(accion: AccionJuego): Ack {
-  switch (accion.tipo) {
+  switch (accion?.tipo) {
     case 'iniciar': {
       if (hayJuegoEnCurso()) return { ok: false, error: 'Ya hay un quiz en curso. Terminalo antes de empezar otro.' };
       if (presentacionActual()) return { ok: false, error: ERROR_PRESENTANDO };
@@ -186,7 +186,7 @@ export function controlar(accion: AccionJuego): Ack {
   }
 
   if (!partida) return { ok: false, error: 'No hay ningún quiz en curso.' };
-  switch (accion.tipo) {
+  switch (accion?.tipo) {
     case 'siguiente':
       return partida.siguiente();
     case 'pausar':

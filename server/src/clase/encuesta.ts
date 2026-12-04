@@ -9,8 +9,8 @@ import {
   type TipoEncuesta,
 } from '@aula/shared';
 import { db } from '../db';
-import { hayJuegoEnCurso } from '../juego/control';
-import { hayActividadEnCurso } from '../actividades/control';
+import { cerrarPartidaTerminada, hayJuegoEnCurso } from '../juego/control';
+import { cerrarActividadTerminada, hayActividadEnCurso } from '../actividades/control';
 import { getIo, presenciaActual } from '../realtime';
 
 interface Encuesta {
@@ -110,7 +110,7 @@ function cerrar(e: Encuesta): void {
 }
 
 export function controlarEncuesta(accion: AccionEncuesta): Ack {
-  switch (accion.tipo) {
+  switch (accion?.tipo) {
     case 'iniciar': {
       if (actual?.abierta) return { ok: false, error: 'Ya hay una encuesta abierta. Cerrala antes de empezar otra.' };
       if (hayJuegoEnCurso()) return { ok: false, error: 'Hay un quiz en curso. Esperá a que termine.' };
@@ -129,6 +129,9 @@ export function controlarEncuesta(accion: AccionEncuesta): Ack {
           .slice(0, 6);
         if (opciones.length < 2) return { ok: false, error: 'Poné al menos 2 opciones.' };
       }
+      // Si quedó un podio o los resultados de una actividad, los alumnos no verían la encuesta.
+      cerrarPartidaTerminada();
+      cerrarActividadTerminada();
       const anonima = accion.anonima !== false;
       const { lastInsertRowid } = db
         .prepare('INSERT INTO encuestas (comision_id, comision_nombre, pregunta, tipo, opciones_json, anonima) VALUES (?, ?, ?, ?, ?, ?)')

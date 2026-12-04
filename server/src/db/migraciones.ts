@@ -318,4 +318,20 @@ export const MIGRACIONES: readonly string[] = [
     PRIMARY KEY (taller_id, alumno_id)
   );
   `,
+  /* 9: Niveles de Scratch. El avance de cada alumno, que sigue de una clase a la otra. */ `
+  CREATE TABLE scratch_niveles (
+    alumno_id  INTEGER NOT NULL REFERENCES alumnos(id) ON DELETE CASCADE,
+    nivel      INTEGER NOT NULL,
+    -- Cambia si el profe reinicia el nivel: lo que mande el intento viejo no cuenta.
+    intento    INTEGER NOT NULL,
+    -- Un 0 o un 1 por paso.
+    hechos     TEXT NOT NULL DEFAULT '',
+    desafio    INTEGER NOT NULL DEFAULT 0,
+    completo   INTEGER NOT NULL DEFAULT 0,
+    archivo    TEXT,
+    -- Cuándo lo abrió por última vez (ms): el más nuevo es en el que está.
+    visto      INTEGER NOT NULL,
+    PRIMARY KEY (alumno_id, nivel)
+  );
+  `,
 ];

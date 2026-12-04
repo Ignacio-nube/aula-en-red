@@ -9,6 +9,7 @@ import type {
   EncuestaEnVivo,
   EstadoJuego,
   EstadoPresentacion,
+  ManoLevantada,
   PreguntaAnonima,
   Presencia,
 } from '@aula/shared';
@@ -30,6 +31,8 @@ export interface Profe {
   elegirPresentacion: (id: number | null) => void;
   /** Para los controles que no tienen atajo propio (encuesta, atención, preguntas). Usar con emitirConAck. */
   socket: SocketAula | null;
+  /** Manos levantadas, en orden de llegada. */
+  manos: ManoLevantada[];
   senales: ConteoSenales;
   preguntas: PreguntaAnonima[];
   destacada: string | null;

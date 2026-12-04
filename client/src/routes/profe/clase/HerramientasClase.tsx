@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Eye, HardDrive, Lock, Plus, Square, Vote, X } from 'lucide-react';
+import { Eye, HardDrive, Lock, Plus, Square, Swords, Vote, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { CARITAS_ESCALA, type Comision, type EncuestaEnVivo, type TipoEncuesta } from '@aula/shared';
+import { ControlRetos } from '@/actividades/retos/Control';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -20,7 +21,7 @@ import { DialogoDrives } from './DrivesAlumnos';
 
 /** La comisión a la que apuntan las herramientas: la de lo que esté en curso, o la que tenga más gente. */
 function useComisionObjetivo(): [number | null, (id: number) => void, Comision[]] {
-  const { pedir, presencia, juego, presentacion, encuesta } = useProfe();
+  const { pedir, presencia, juego, presentacion, encuesta, actividad } = useProfe();
   const [comisiones, setComisiones] = useState<Comision[]>([]);
   const [elegida, setElegida] = useState<number | null>(null);
   useEffect(() => {
@@ -28,23 +29,31 @@ function useComisionObjetivo(): [number | null, (id: number) => void, Comision[]
       .then(setComisiones)
       .catch(() => {});
   }, [pedir]);
-  const enCurso = (juego.estado && juego.estado.fase !== 'podio' ? juego.estado.comisionId : null) ?? presentacion?.comisionId ?? encuesta?.comisionId ?? null;
+  const enCurso = (juego.estado && juego.estado.fase !== 'podio' ? juego.estado.comisionId : null) ?? presentacion?.comisionId ?? encuesta?.comisionId ?? actividad.estado?.comisionId ?? null;
   const conMasGente = [...comisiones].sort((a, b) => (presencia[b.id]?.length ?? 0) - (presencia[a.id]?.length ?? 0))[0]?.id ?? null;
   return [enCurso ?? elegida ?? conMasGente, setElegida, comisiones];
 }
 
 export function HerramientasClase() {
-  const { socket, atencion, encuesta, juego, presentacion } = useProfe();
+  const { socket, atencion, encuesta, juego, presentacion, actividad, controlarActividad } = useProfe();
   const [comisionId, setComisionId, comisiones] = useComisionObjetivo();
   const [mensaje, setMensaje] = useState('Miren al frente');
   const [creando, setCreando] = useState(false);
   const [viendoDrives, setViendoDrives] = useState(false);
   const hayQuiz = juego.estado !== null && juego.estado.fase !== 'podio';
-  const fija = hayQuiz || presentacion !== null || encuesta !== null;
+  const fija = hayQuiz || presentacion !== null || encuesta !== null || actividad.estado !== null;
+  const retos = actividad.estado?.tipo === 'retos' ? actividad.estado : null;
+  const ocupada = hayQuiz || presentacion !== null || (actividad.estado !== null && !retos);
   const nombre = comisiones.find((c) => c.id === comisionId)?.nombre;
 
   const cambiarAtencion = async (activa: boolean) => {
     const r = await emitirConAck(socket, 'atencion:cambiar', activa ? { mensaje, comisionId } : null);
+    if (!r.ok) toast.error(r.error);
+  };
+
+  const cambiarRetos = async (prender: boolean) => {
+    if (comisionId === null) return;
+    const r = await controlarActividad(prender ? { tipo: 'iniciar', actividad: 'retos', comisionId, opciones: null } : { tipo: 'cerrar' });
     if (!r.ok) toast.error(r.error);
   };
 
@@ -83,7 +92,7 @@ export function HerramientasClase() {
           </Field>
         )}
 
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2">
           {/* Miren al frente */}
           <div className={cn('flex flex-col gap-3 rounded-3xl p-4 transition-colors', atencion ? 'bg-pd-celeste-claro ring-2 ring-pd-celeste' : 'bg-muted/60')}>
             <Field orientation="horizontal">
@@ -101,6 +110,25 @@ export function HerramientasClase() {
               </FieldContent>
             </Field>
             {!atencion && <Input aria-label="Mensaje" value={mensaje} maxLength={80} onChange={(e) => setMensaje(e.target.value)} className="bg-card" />}
+          </div>
+
+          {/* Retos */}
+          <div className={cn('flex flex-col gap-3 rounded-3xl p-4 transition-colors', retos ? 'bg-pd-celeste-claro ring-2 ring-pd-celeste' : 'bg-muted/60')}>
+            <Field orientation="horizontal">
+              <Switch id="retos" checked={retos !== null} disabled={comisionId === null || ocupada} onCheckedChange={(v) => void cambiarRetos(v)} />
+              <FieldContent>
+                <FieldLabel htmlFor="retos" className="text-base font-bold">
+                  <Swords className="size-5" />
+                  Retos
+                </FieldLabel>
+                <FieldDescription>
+                  {ocupada
+                    ? 'Esperá a que termine lo que está en curso.'
+                    : 'En la sala de espera pueden retarse de a dos: tipeo, quiz o Scratch. Se apagan solos cuando empezás otra cosa.'}
+                </FieldDescription>
+              </FieldContent>
+            </Field>
+            {retos && <ControlRetos estado={retos} recibido={0} />}
           </div>
 
           {/* Encuesta rápida */}

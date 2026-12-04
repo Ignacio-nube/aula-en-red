@@ -13,7 +13,8 @@ import { PreparacionClase } from './PreparacionClase';
  */
 export function ClaseEnVivo() {
   const { juego, presentacion, encuesta, actividad } = useProfe();
-  const Actividad = actividad.estado ? definicionDe(actividad.estado).Control : null;
+  // Las de fondo (los retos) se manejan desde las herramientas, abajo.
+  const Actividad = actividad.estado && !definicionDe(actividad.estado).deFondo ? definicionDe(actividad.estado).Control : null;
   return (
     <div className="flex flex-col gap-6">
       {encuesta && <ControlEncuesta encuesta={encuesta} />}

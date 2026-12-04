@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react';
 import { CircleAlert, CircleCheck, Send } from 'lucide-react';
 import { toast } from 'sonner';
 import type { AlumnoPublico } from '@aula/shared';
+import { PinAvatar } from '@/components/pd/Pin';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import type { SocketAula } from '@/lib/socket';
 import type { EstadoDe } from '../tipos';
+import { SoloCompu } from './SoloCompu';
 import { entregarProyecto, horaCorta, URL_EDITOR, useEditorScratch, type VmScratch } from './editor';
 
 interface Props {
@@ -16,7 +18,7 @@ interface Props {
   token: string;
 }
 
-export function AlumnoScratch({ estado, token }: Props) {
+export function AlumnoScratch({ estado, alumno, token }: Props) {
   const v = estado.vista;
   // Se elige una sola vez, al abrir: si ya había entregado (y recargó la página), sigue desde su entrega.
   // Cuando entrega, no se recarga: lo que tiene en el editor ya es lo entregado.
@@ -62,10 +64,15 @@ export function AlumnoScratch({ estado, token }: Props) {
 
   const mia = v.miEntrega;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 px-2 pb-2 sm:px-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1">
-        <p className="min-w-0 truncate font-bold">{v.titulo}</p>
-        <div className="flex items-center gap-3">
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Una sola barra, bien fina: el lugar es para el editor. */}
+      <div className="flex items-center justify-between gap-4 px-3 py-1">
+        <div className="flex min-w-0 items-center gap-2 text-sm">
+          <PinAvatar avatar={alumno.avatar} tamano={24} />
+          <span className="max-w-[30vw] shrink-0 truncate font-semibold">{alumno.nombre}</span>
+          <span className="truncate text-muted-foreground max-sm:hidden">{v.titulo}</span>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
           <p className="flex items-center gap-1.5 text-sm font-medium" role="status">
             {mia && !cambios ? (
               <>
@@ -81,15 +88,16 @@ export function AlumnoScratch({ estado, token }: Props) {
               <span className="text-muted-foreground">Todavía no entregaste</span>
             )}
           </p>
-          <Button disabled={editor.fase !== 'listo' || entregando} onClick={() => void entregar()}>
+          <Button size="sm" disabled={editor.fase !== 'listo' || entregando} onClick={() => void entregar()}>
             {entregando ? <Spinner data-icon="inline-start" /> : <Send data-icon="inline-start" />}
             {mia ? 'Entregar de nuevo' : 'Entregar'}
           </Button>
         </div>
       </div>
 
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-2xl bg-card shadow-[var(--pd-sombra-tarjeta)] ring-1 ring-border">
+      <div className="relative min-h-0 flex-1 overflow-hidden bg-card">
         <iframe ref={iframe} src={URL_EDITOR} title="Editor de Scratch" className="size-full border-0" allow="microphone; camera" />
+        <SoloCompu />
         {editor.fase !== 'listo' && (
           <div className="absolute inset-0 grid place-items-center bg-card/90">
             {editor.fase === 'cargando' ? (

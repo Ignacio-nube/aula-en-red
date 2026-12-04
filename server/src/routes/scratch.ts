@@ -1,6 +1,7 @@
 import express, { Router } from 'express';
 import { LIMITES_SCRATCH, type ProyectoInicial } from '@aula/shared';
 import { actividadDe } from '../actividades/control';
+import { guardarNivel, topeDe, type NivelesScratch } from '../actividades/niveles';
 import { borrarProyecto, esSb3, guardarProyecto, isoDe, NOMBRE_PROYECTO, rutaProyecto, type TallerScratch } from '../actividades/scratch';
 import { alumnoDeToken, esTokenProfe, requireProfe, tokenDe } from '../auth';
 import { db } from '../db';
@@ -79,6 +80,37 @@ scratch.get('/scratch/entregas/:alumnoId/descargar', (req, res) => {
   if (!f) return error(res, 404, 'Esa entrega no existe.');
   res.download(f.ruta, f.nombre, (err) => {
     if (err && !res.headersSent) error(res, 404, 'Esa entrega ya no está.');
+  });
+});
+
+// --- niveles ----------------------------------------------------------------------------------
+
+/** Hasta qué nivel se había abierto la última vez en esa comisión. */
+scratch.get('/scratch/niveles/tope/:comisionId', requireProfe, (req, res) => {
+  res.json({ tope: topeDe(idDe(req.params.comisionId) ?? 0) });
+});
+
+scratch.post(
+  '/scratch/niveles/:nivel/:intento',
+  (req, res, next) => (alumnoDeToken(tokenDe(req)) ? next() : error(res, 401, 'Tu sesión se cerró. Volvé a ingresar.')),
+  crudo,
+  (req, res) => {
+    const a = alumnoDeToken(tokenDe(req))!;
+    const datos = cuerpo(req.body);
+    if (!esSb3(datos)) return error(res, 400, 'No se pudo leer el proyecto.');
+    const r = guardarNivel(a.id, Number(req.params.nivel), Number(req.params.intento), datos);
+    if (!r.ok) return error(res, 409, r.error);
+    (actividadDe('niveles', a.comisionId) as NivelesScratch | null)?.alGuardar();
+    res.status(201).json(r);
+  },
+);
+
+scratch.get('/scratch/niveles/:alumnoId/descargar', (req, res) => {
+  if (!esTokenProfe(typeof req.query.t === 'string' ? req.query.t : undefined)) return error(res, 401, 'Ingresá el PIN del profe para seguir.');
+  const f = (actividadDe('niveles') as NivelesScratch | null)?.archivoDe(idDe(req.params.alumnoId) ?? 0);
+  if (!f) return error(res, 404, 'Ese proyecto no existe.');
+  res.download(f.ruta, f.nombre, (err) => {
+    if (err && !res.headersSent) error(res, 404, 'Ese proyecto ya no está.');
   });
 });
 

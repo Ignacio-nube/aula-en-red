@@ -1,4 +1,4 @@
-import { Blocks, HardDrive, Keyboard, Vote } from 'lucide-react';
+import { Blocks, HardDrive, Keyboard, Milestone, Swords, Vote } from 'lucide-react';
 import type { EstadoActividad, TipoActividad } from '@aula/shared';
 import { AlumnoMisiones } from './drive/Alumno';
 import { ControlMisiones } from './drive/Control';
@@ -8,6 +8,13 @@ import { AlumnoGaleria } from './galeria/Alumno';
 import { ControlGaleria } from './galeria/Control';
 import { PantallaGaleria } from './galeria/Pantalla';
 import { PrepararGaleria } from './galeria/Preparar';
+import { AlumnoNiveles } from './niveles/Alumno';
+import { ControlNiveles } from './niveles/Control';
+import { PantallaNiveles } from './niveles/Pantalla';
+import { PrepararNiveles } from './niveles/Preparar';
+import { AlumnoRetos } from './retos/Alumno';
+import { ControlRetos } from './retos/Control';
+import { PantallaRetos } from './retos/Pantalla';
 import { AlumnoScratch } from './scratch/Alumno';
 import { ControlScratch } from './scratch/Control';
 import { PantallaScratch } from './scratch/Pantalla';
@@ -61,10 +68,36 @@ export const ACTIVIDADES: { [T in TipoActividad]: DefinicionActividad<T> } = {
     paso3: '¿Con qué proyecto?',
     // Mientras dure el taller no se ofrece salir: perderían lo que no entregaron.
     enCurso: () => true,
+    barraPropia: true,
     Preparar: PrepararScratch,
     Control: ControlScratch,
     Alumno: AlumnoScratch,
     Pantalla: PantallaScratch,
+  },
+  niveles: {
+    nombre: 'Niveles de Scratch',
+    descripcion: 'Aprenden Scratch desde cero, de a una idea por vez. Los pasos se tildan solos.',
+    icono: Milestone,
+    paso3: '¿Hasta qué nivel?',
+    enCurso: () => true,
+    barraPropia: true,
+    Preparar: PrepararNiveles,
+    Control: ControlNiveles,
+    Alumno: AlumnoNiveles,
+    Pantalla: PantallaNiveles,
+  },
+  retos: {
+    nombre: 'Retos',
+    descripcion: 'Se retan de a dos a una carrera de tipeo, un quiz o un nivel de Scratch.',
+    icono: Swords,
+    paso3: '',
+    enCurso: () => true,
+    barraPropia: true,
+    deFondo: true,
+    Preparar: () => null,
+    Control: ControlRetos,
+    Alumno: AlumnoRetos,
+    Pantalla: PantallaRetos,
   },
 };
 

@@ -16,6 +16,8 @@
 @custom-variant dark (&:is(.dark *));
 /* Pantallas bajitas: celular acostado o notebook con poca altura útil. */
 @custom-variant bajo (@media (max-height: 500px));
+/* Notebook de 1366×768 con las barras del navegador: quedan unos 640 px. */
+@custom-variant medio (@media (max-height: 720px));
 
 /* ---------------------------------------------------------------------------
    Tokens de Punto Digital. Todo color de la app sale de acá, para poder

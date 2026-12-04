@@ -49,7 +49,7 @@ function repartoEquipos(alumnos: number, equipos: number): string {
 const QUE_HACER: { valor: Actividad; nombre: string; descripcion: string; icono: typeof Puzzle }[] = [
   { valor: 'quiz', nombre: 'Quiz', descripcion: 'Preguntas con puntos y ranking. Puede tener carreras de tipeo en el medio.', icono: Puzzle },
   { valor: 'presentacion', nombre: 'Presentación', descripcion: 'Pasás las diapositivas y las ven en sus compus y en la pantalla.', icono: Presentation },
-  ...(Object.keys(ACTIVIDADES) as TipoActividad[]).map((t) => ({
+  ...(Object.keys(ACTIVIDADES) as TipoActividad[]).filter((t) => !ACTIVIDADES[t].deFondo).map((t) => ({
     valor: t,
     nombre: ACTIVIDADES[t].nombre,
     descripcion: ACTIVIDADES[t].descripcion,

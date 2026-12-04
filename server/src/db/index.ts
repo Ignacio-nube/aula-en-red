@@ -34,6 +34,8 @@ function migrar(): void {
 
 // Corre antes de preparar cualquier consulta, para que las tablas ya existan.
 migrar();
+// Lo que haya quedado en app.db-wal (la última vez se cerró de golpe) pasa a app.db.
+db.pragma('wal_checkpoint(TRUNCATE)');
 
 // --- config (clave/valor) ---------------------------------------------------
 

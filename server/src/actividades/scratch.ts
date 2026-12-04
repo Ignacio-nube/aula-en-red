@@ -24,7 +24,7 @@ export function esSb3(datos: Buffer): boolean {
 /** Los nombres son al azar: la URL sirve de llave para el editor y la pantalla, que no tienen token. */
 export const NOMBRE_PROYECTO = /^[a-z]\d*-[a-f0-9]{16}\.sb3$/;
 
-function nombreNuevo(prefijo: string): string {
+export function nombreNuevo(prefijo: string): string {
   return `${prefijo}-${randomBytes(8).toString('hex')}.sb3`;
 }
 

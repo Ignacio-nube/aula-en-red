@@ -84,6 +84,8 @@ export function useEditorScratch(url: string | null, alCargar?: (vm: VmScratch) 
         await vm.loadProject(await res.arrayBuffer());
       }
       if (cancelado) return;
+      // TurboWarp pregunta al recargar aunque esté todo guardado: de avisar se encarga cada pantalla.
+      if (el.contentWindow) el.contentWindow.onbeforeunload = null;
       alCargarRef.current?.(vm);
       setEstado({ fase: 'listo', vm });
     })().catch((err: unknown) => {

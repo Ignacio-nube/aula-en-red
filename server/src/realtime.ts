@@ -68,6 +68,18 @@ export function estaConectado(alumnoId: number): boolean {
 
 const ackSeguro = (ack: unknown) => (typeof ack === 'function' ? (ack as (r: unknown) => void) : () => {});
 
+/** Contesta con lo que devuelva. Si algo falla, avisa: un mensaje de un alumno no puede tirar el servidor. */
+function contestar(ack: unknown, hacer: () => Ack): void {
+  let r: Ack;
+  try {
+    r = hacer();
+  } catch (err) {
+    console.error(err);
+    r = { ok: false, error: 'Algo falló. Probá de nuevo.' };
+  }
+  ackSeguro(ack)(r);
+}
+
 export function iniciarRealtime(http: HttpServer): Io {
   io = new Server(http, { serveClient: false });
 
@@ -107,10 +119,10 @@ export function iniciarRealtime(http: HttpServer): Io {
       socket.emit('atencion:estado', atencionPara(alumno.comisionId));
       socket.emit('encuesta:estado', encuestaPara('alumno', alumno.id, alumno.comisionId));
 
-      socket.on('senal:cambiar', (cambio, ack) => ackSeguro(ack)(cambiarSenal(alumno.id, cambio?.tipo, cambio?.activa === true)));
-      socket.on('pregunta:enviar', (texto, ack) => ackSeguro(ack)(enviarPregunta(alumno.id, texto)));
-      socket.on('encuesta:responder', (valor, ack) => ackSeguro(ack)(responderEncuesta(alumno.id, alumno.comisionId, valor)));
-      socket.on('actividad:enviar', (envio, ack) => ackSeguro(ack)(enviarActividad(alumno.id, alumno.comisionId, envio)));
+      socket.on('senal:cambiar', (cambio, ack) => contestar(ack, () => cambiarSenal(alumno.id, cambio?.tipo, cambio?.activa === true)));
+      socket.on('pregunta:enviar', (texto, ack) => contestar(ack, () => enviarPregunta(alumno.id, texto)));
+      socket.on('encuesta:responder', (valor, ack) => contestar(ack, () => responderEncuesta(alumno.id, alumno.comisionId, valor)));
+      socket.on('actividad:enviar', (envio, ack) => contestar(ack, () => enviarActividad(alumno.id, alumno.comisionId, envio)));
 
       socket.on('mano:cambiar', (arriba, ack) => {
         if (arriba === true) {
@@ -122,15 +134,15 @@ export function iniciarRealtime(http: HttpServer): Io {
       });
 
       socket.on('juego:responder', (respuesta, ack) => {
-        const responder = ackSeguro(ack);
-        const partida = partidaActual();
-        if (!partida || partida.comisionId !== alumno.comisionId) return responder({ ok: false, error: 'No hay ningún quiz en curso.' });
-        const valida = Array.isArray(respuesta) ? respuesta.length <= 10 && respuesta.every((x) => Number.isInteger(x)) : Number.isInteger(respuesta);
-        if (!valida) return responder({ ok: false, error: 'Respuesta inválida.' });
-        responder(partida.responder(alumno.id, respuesta));
+        contestar(ack, () => {
+          const partida = partidaActual();
+          if (!partida || partida.comisionId !== alumno.comisionId) return { ok: false, error: 'No hay ningún quiz en curso.' };
+          const valida = Array.isArray(respuesta) ? respuesta.length <= 10 && respuesta.every((x) => Number.isInteger(x)) : Number.isInteger(respuesta);
+          return valida ? partida.responder(alumno.id, respuesta) : { ok: false, error: 'Respuesta inválida.' };
+        });
       });
 
-      socket.on('juego:tipeo', (progreso, ack) => ackSeguro(ack)(progresoTipeo(alumno.id, alumno.comisionId, progreso)));
+      socket.on('juego:tipeo', (progreso, ack) => contestar(ack, () => progresoTipeo(alumno.id, alumno.comisionId, progreso)));
 
       // A las 2 horas de haber ingresado, la sesión se cierra aunque esté conectado.
       const vence = setTimeout(() => {

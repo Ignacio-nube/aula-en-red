@@ -11,6 +11,8 @@ export * from './clase';
 export * from './tipeo';
 export * from './drive';
 export * from './galeria';
+export * from './niveles';
+export * from './retos';
 export * from './scratch';
 export * from './actividades';
 

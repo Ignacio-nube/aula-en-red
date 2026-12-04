@@ -164,19 +164,19 @@ class CarreraTipeo implements InstanciaActividad<'tipeo'> {
     this.fin = ahora();
     const ins = db.prepare(
       `INSERT OR REPLACE INTO tipeo_resultados (carrera_id, alumno_id, ppm, precision, avance, completo, tiempo_ms)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+       SELECT ?, id, ?, ?, ?, ?, ? FROM alumnos WHERE id = ?`, // si lo borraron en plena carrera, no se guarda
     );
     db.transaction(() => {
       for (const c of this.corredores.values()) {
         const ms = this.msDe(c);
         ins.run(
           this.carreraId,
-          c.alumnoId,
           calcularPpm(c.posicion, ms),
           calcularPrecision(c.posicion, c.errores),
           c.posicion / this.texto.length,
           c.tiempoMs !== null ? 1 : 0,
           Math.round(ms),
+          c.alumnoId,
         );
       }
     })();

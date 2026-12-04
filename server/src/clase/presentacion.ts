@@ -43,7 +43,7 @@ function emitir(anterior: number | null): void {
 export function controlarPresentacion(accion: AccionPresentacion): Ack {
   const anterior = enVivo?.comisionId ?? null;
 
-  if (accion.tipo === 'iniciar') {
+  if (accion?.tipo === 'iniciar') {
     if (hayJuegoEnCurso()) return { ok: false, error: 'Hay un quiz en curso. Terminalo antes de presentar.' };
     if (hayActividadEnCurso()) return { ok: false, error: 'Hay una actividad en curso. Terminala antes de presentar.' };
     const p = buscarPresentacion(accion.presentacionId);
@@ -67,7 +67,7 @@ export function controlarPresentacion(accion: AccionPresentacion): Ack {
   }
 
   if (!enVivo) return { ok: false, error: 'No hay ninguna presentación en curso.' };
-  switch (accion.tipo) {
+  switch (accion?.tipo) {
     case 'ir': {
       const pagina = Math.round(Number(accion.pagina));
       if (!Number.isFinite(pagina)) return { ok: false, error: 'Diapositiva inválida.' };

@@ -126,7 +126,7 @@ export function enviarPregunta(alumnoId: number, texto: unknown): Ack {
 }
 
 export function accionPreguntas(accion: AccionPreguntas): Ack {
-  switch (accion.tipo) {
+  switch (accion?.tipo) {
     case 'borrar': {
       const i = preguntas.findIndex((p) => p.id === accion.id);
       if (i >= 0) {

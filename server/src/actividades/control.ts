@@ -17,11 +17,13 @@ import { estaConectado, getIo, presenciaActual } from '../realtime';
 import type { InstanciaActividad, ModuloActividad } from './tipos';
 import { misiones } from './drive';
 import { galeria } from './galeria';
+import { niveles } from './niveles';
+import { retos } from './retos';
 import { scratch } from './scratch';
 import { tipeo } from './tipeo';
 
 /** Para sumar una actividad: su módulo acá (y su entrada en MapaActividades y en el registro del cliente). */
-const MODULOS: { [T in TipoActividad]: ModuloActividad<T> } = { tipeo, drive: misiones, galeria, scratch };
+const MODULOS: { [T in TipoActividad]: ModuloActividad<T> } = { tipeo, drive: misiones, galeria, scratch, niveles, retos };
 
 interface EnCurso {
   comisionId: number;
@@ -37,6 +39,11 @@ export function actividadDe<T extends TipoActividad>(tipo: T, comisionId?: numbe
   if (!actual || actual.instancia.tipo !== tipo) return null;
   if (comisionId !== undefined && actual.comisionId !== comisionId) return null;
   return actual.instancia as InstanciaActividad<T>;
+}
+
+/** ¿Esa comisión está en el medio de una actividad? */
+export function actividadEnCursoDe(comisionId: number): boolean {
+  return actual?.comisionId === comisionId && hayActividadEnCurso();
 }
 
 export function hayActividadEnCurso(): boolean {
@@ -159,7 +166,7 @@ function cerrar(): void {
 }
 
 export function controlarActividad(accion: AccionActividad): Ack {
-  if (accion.tipo === 'iniciar') {
+  if (accion?.tipo === 'iniciar') {
     if (hayActividadEnCurso()) return { ok: false, error: 'Ya hay una actividad en curso. Terminala antes de empezar otra.' };
     if (hayJuegoEnCurso()) return { ok: false, error: 'Hay un quiz en curso. Terminalo antes de empezar otra actividad.' };
     if (presentacionActual()) return { ok: false, error: 'Hay una presentación en curso. Terminala antes de empezar otra actividad.' };
@@ -190,12 +197,12 @@ export function controlarActividad(accion: AccionActividad): Ack {
   }
 
   if (!actual) return { ok: false, error: 'No hay ninguna actividad en curso.' };
-  if (accion.tipo === 'cerrar') {
+  if (accion?.tipo === 'cerrar') {
     cerrar();
     return { ok: true };
   }
   const instancia = actual.instancia;
-  return seguro('acción del profe', () => instancia.accionProfe(accion.accion), FALLA);
+  return seguro('acción del profe', () => instancia.accionProfe(accion?.accion), FALLA);
 }
 
 export function enviarActividad(alumnoId: number, comisionId: number, envio: unknown): Ack {

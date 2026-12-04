@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
-import express, { type ErrorRequestHandler } from 'express';
+import express, { type ErrorRequestHandler, type Request, type Response } from 'express';
 import { PIN_POR_DEFECTO, PIN_PROFE, PUERTO } from './config';
-import './db';
+import { db } from './db';
 import { CLIENT_DIST, PRESENTACIONES_DIR, SCRATCH_DIR, UPLOADS_DIR } from './paths';
 import { borrarSesionesVencidas } from './auth';
 import { limpiarDrivesHuerfanos } from './db/drive';
@@ -19,6 +19,17 @@ import { quizzes } from './routes/quizzes';
 import { resultados } from './routes/resultados';
 import { scratch } from './routes/scratch';
 import { tipeo } from './routes/tipeo';
+
+// Red de seguridad: un error suelto (por ejemplo, en un temporizador) se anota y la clase sigue.
+process.on('uncaughtException', (err) => console.error('Error inesperado:', err));
+process.on('unhandledRejection', (err) => console.error('Error inesperado:', err));
+// Al cerrar la ventana (o con Ctrl+C), los datos quedan todos en app.db.
+for (const s of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) {
+  process.on(s, () => {
+    db.close();
+    process.exit(0);
+  });
+}
 
 const app = express();
 app.disable('x-powered-by');
@@ -40,24 +51,50 @@ app.use('/presentaciones', express.static(PRESENTACIONES_DIR, { maxAge: '365d', 
 const EDITOR_SCRATCH = path.join(SCRATCH_DIR, 'editor');
 const BIBLIOTECA_SCRATCH = path.join(SCRATCH_DIR, 'biblioteca');
 const hayScratch = existsSync(path.join(EDITOR_SCRATCH, 'editor.html'));
+/** Manda el archivo, o su versión comprimida (la deja scratch:compilar) si existe y el navegador la acepta. */
+function mandarComprimido(req: Request, res: Response, archivo: string): void {
+  res.vary('Accept-Encoding');
+  let ruta = archivo;
+  if (req.acceptsEncodings('gzip') && existsSync(`${archivo}.gz`)) {
+    ruta = `${archivo}.gz`;
+    res.type(path.extname(archivo));
+    res.setHeader('Content-Encoding', 'gzip');
+  }
+  res.sendFile(ruta, (err) => {
+    if (!err || res.headersSent) return;
+    res.removeHeader('Content-Encoding');
+    res.removeHeader('Cache-Control');
+    res.status(404).end();
+  });
+}
+// Las miniaturas para elegir personaje o fondo. Si falta alguna, va el original.
+app.get('/scratch/biblioteca/miniaturas/:archivo', (req, res) => {
+  const archivo = req.params.archivo.toLowerCase();
+  if (!/^[a-f0-9]{32}\.(svg|png|jpg|jpeg|bmp|gif)$/.test(archivo)) return void res.status(404).end();
+  const miniatura = path.join(BIBLIOTECA_SCRATCH, 'miniaturas', `${archivo}.webp`);
+  if (!existsSync(miniatura)) return mandarComprimido(req, res, path.join(BIBLIOTECA_SCRATCH, archivo));
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  res.sendFile(miniatura);
+});
 // Disfraces, fondos y sonidos de la biblioteca: el editor los pide como a assets.scratch.mit.edu,
 // pero acá. Se identifican por su MD5, así que no cambian nunca.
 app.get('/scratch/biblioteca/internalapi/asset/:archivo/get/', (req, res) => {
   const archivo = req.params.archivo;
   if (!/^[a-f0-9]{32}\.(svg|png|jpg|jpeg|bmp|gif|wav|mp3)$/i.test(archivo)) return void res.status(404).end();
   res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-  res.sendFile(path.join(BIBLIOTECA_SCRATCH, archivo.toLowerCase()), (err) => {
-    if (err && !res.headersSent) res.status(404).end();
-  });
+  mandarComprimido(req, res, path.join(BIBLIOTECA_SCRATCH, archivo.toLowerCase()));
+});
+// Los JS del editor pesan unos 9 MB (2 comprimidos). Llevan hash en el nombre: no cambian nunca.
+app.get(/^\/scratch\/js\/(?:[\w~-]+\/)*[\w.~-]+\.js$/, (req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  mandarComprimido(req, res, path.join(EDITOR_SCRATCH, req.path.slice('/scratch/'.length)));
 });
 app.use(
   '/scratch',
   express.static(EDITOR_SCRATCH, {
     index: false,
     setHeaders: (res, archivo) => {
-      // Los JS de TurboWarp llevan hash en el nombre; las páginas, no.
       if (archivo.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache');
-      else if (archivo.includes(`${path.sep}js${path.sep}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     },
   }),
 );
@@ -104,6 +141,8 @@ restaurarActividad();
 borrarSesionesVencidas();
 limpiarDrivesHuerfanos();
 setInterval(borrarSesionesVencidas, 60 * 60 * 1000).unref();
+// SQLite va anotando en app.db-wal: cada tanto se pasa a app.db, por si alguien copia solo ese archivo.
+setInterval(() => db.pragma('wal_checkpoint(TRUNCATE)'), 5 * 60 * 1000).unref();
 
 http.on('error', (err: NodeJS.ErrnoException) => {
   if (err.code === 'EADDRINUSE') {

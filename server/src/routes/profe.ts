@@ -7,6 +7,7 @@ import { db, getConfig, setConfig } from '../db';
 import { aAlumnoPublico, buscarAlumno, existeComision, listarAlumnos, listarComisiones, nombreRepetido } from '../db/alumnos';
 import { actualizarAlumnoEnFila } from '../clase/manos';
 import { alBorrar as alBorrarComision } from '../clase/presentacion';
+import { actividadEnCursoDe, cerrarActividadTerminada } from '../actividades/control';
 import { alCambiarAlumno, partidaActual } from '../juego/control';
 import { emitirPresencia, expulsarAlumno, getIo } from '../realtime';
 import { editarAlumno } from '../editarAlumno';
@@ -85,6 +86,8 @@ profe.delete('/comisiones/:id', requireProfe, (req, res) => {
   if (partidaActual()?.comisionId === id && partidaActual()?.fase !== 'podio') {
     return error(res, 409, 'Esta comisión tiene un quiz en curso. Terminalo antes de borrarla.');
   }
+  if (actividadEnCursoDe(id)) return error(res, 409, 'Esta comisión tiene una actividad en curso. Terminala antes de borrarla.');
+  cerrarActividadTerminada();
   const ids = db.prepare<[number], { id: number }>('SELECT id FROM alumnos WHERE comision_id = ?').all(id);
   alBorrarComision({ comisionId: id });
   db.prepare('DELETE FROM comisiones WHERE id = ?').run(id);

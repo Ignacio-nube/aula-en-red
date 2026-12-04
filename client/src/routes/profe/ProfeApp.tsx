@@ -135,6 +135,7 @@ function Panel({ token, onSalir }: { token: string; onSalir: () => void }) {
       elegirPresentacion: setPresentacionElegida,
       irA: setPestana,
       socket,
+      manos,
       senales,
       preguntas,
       destacada,
@@ -152,6 +153,7 @@ function Panel({ token, onSalir }: { token: string; onSalir: () => void }) {
       controlarPresentacion,
       presentacionElegida,
       socket,
+      manos,
       senales,
       preguntas,
       destacada,
@@ -177,8 +179,8 @@ function Panel({ token, onSalir }: { token: string; onSalir: () => void }) {
           <div className="mx-auto flex max-w-7xl items-center gap-x-3 px-4 py-2 sm:px-6 lg:gap-x-6">
             <div className="flex items-center gap-3">
               <Logo alto={46} />
-              {/* Entre 1024 y 1536 px no entra junto a las pestañas y el botón de la pantalla grande. */}
-              <span className="text-lg font-bold whitespace-nowrap max-[360px]:hidden lg:max-2xl:hidden">Panel del profe</span>
+              {/* En la compu no entra junto a las pestañas y el botón de la pantalla grande. */}
+              <span className="text-lg font-bold whitespace-nowrap max-[360px]:hidden lg:hidden">Panel del profe</span>
             </div>
             {/* En el celu y la tablet, las pestañas van en la barra de abajo (BarraInferior). */}
             <TabsList className="isolate hidden bg-muted/80 lg:flex lg:w-fit">

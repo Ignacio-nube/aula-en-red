@@ -38,16 +38,17 @@ npm run scratch:compilar
 El comando:
 
 1. Baja el código de TurboWarp en un commit fijo.
-2. Le aplica unos parches para que no pida nada a internet (la biblioteca, la galería de extensiones y la nube).
+2. Le aplica unos parches para que no pida nada a internet (la biblioteca, la galería de extensiones y la nube) y quede limpio para dar clase (sin carteles de TurboWarp ni menús avanzados).
 3. Lo compila en `scratch/editor/`.
 4. Baja la biblioteca completa de disfraces, fondos y sonidos en `scratch/biblioteca/` (unos 1.300 archivos).
+5. Hace las miniaturas de la biblioteca y comprime los archivos, para que carguen rápido por WiFi.
 
 La primera vez tarda unos 10 minutos, sobre todo en instalar las dependencias de TurboWarp. Las siguientes veces tarda uno o dos minutos. Si se corta la descarga, volvé a correrlo: sigue desde donde quedó. Con `npm run scratch:compilar -- --biblioteca` baja solamente lo que falte de la biblioteca.
 
 Todo eso queda fuera del repo:
 
-- El editor ocupa unos 25 MB.
-- La biblioteca, unos 55 MB.
+- El editor ocupa unos 28 MB.
+- La biblioteca, unos 63 MB.
 - El código de TurboWarp con sus dependencias (`scratch/.fuente/`), unos 550 MB. Se puede borrar después de compilar.
 
 Si copiás el proyecto a la notebook del aula, copiá también `scratch/editor/` y `scratch/biblioteca/`. Si falta el editor, el resto de la app anda igual, y el taller muestra un aviso para compilarlo.
@@ -120,6 +121,35 @@ En **Clase en vivo → Herramientas de la clase**:
 
 - **Miren al frente**: tapa la pantalla de los alumnos con un mensaje grande hasta que lo apagues. Es una herramienta de convivencia: no bloquea la compu.
 - **Encuesta rápida o ticket de salida**: una pregunta para toda la clase, con opciones, con caritas (😣 a 🤩) o con texto libre. Mientras está abierta, los resultados los ves solo vos; al cerrarla se muestran en la pantalla grande y en las compus. Si es **anónima**, al cerrarla se borra quién respondió qué. Quedan guardadas en **Resultados → Encuestas** (también en CSV).
+
+### Retos entre alumnos
+
+Se retan de a dos a una carrera de tipeo, un quiz corto o un nivel de Scratch.
+
+1. En **Clase en vivo → Herramientas de la clase**, prendé **Retos**.
+2. En la sala de espera aparece **Retar a alguien**: eligen a quién y a qué, y el otro acepta.
+3. La pantalla grande muestra los retos en vivo. Desde el panel podés cortar uno.
+
+- Las preguntas salen solo de quizzes que esa comisión **ya jugó**, así nadie ve uno por adelantado.
+- No cambian los resultados, las marcas de tipeo ni el avance en los niveles.
+- Se apagan solos cuando empezás otra cosa.
+
+### Niveles de Scratch
+
+Para enseñar Scratch desde cero: 10 niveles, de a una idea por vez, desde poner el primer bloque hasta hacer un juego.
+
+1. En **Clase en vivo → Niveles de Scratch**, elegí la comisión y hasta qué nivel se puede llegar (ya viene marcado el de la última clase).
+2. Cada alumno ve las instrucciones a la izquierda del editor:
+   - Los pasos se tildan solos. Los de probar se tildan cuando el programa corre de verdad.
+   - Avanza a su ritmo hasta el nivel abierto. Al terminar cada uno tiene un desafío extra (⭐).
+   - Se guarda solo, a los pocos segundos de cada cambio. La clase siguiente sigue donde quedó.
+3. Desde el panel:
+   - **Abrir el nivel siguiente** les llega a todos al instante.
+   - **Explicar un nivel** muestra la idea y los bloques en la pantalla grande.
+   - Ves quién pidió ayuda (✋) y quién está **trabado** (5 minutos sin avanzar).
+   - En **···**, por alumno: mostrar o descargar su proyecto, darle el nivel por hecho o reiniciárselo.
+
+Los niveles están en `shared/src/niveles.ts`: ahí se cambian los textos y las pistas (después, `npm run build`).
 
 ### Taller de Scratch
 
@@ -218,4 +248,5 @@ scripts/  Script que compila el editor de Scratch
 | `npm run build` | Build de producción de cliente y servidor |
 | `npm start` | Corre el build (lo mismo que `iniciar.bat`, sin abrir el navegador) |
 | `npm run typecheck` | Chequeo de tipos de los tres paquetes |
+| `npm test` | Prueba todo con un servidor aparte y datos temporales (tarda unos 3 minutos). No toca tus datos |
 | `npm run scratch:compilar` | Compila el editor de Scratch y baja su biblioteca (con internet) |
