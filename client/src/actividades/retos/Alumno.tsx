@@ -27,6 +27,8 @@ import type { SocketAula } from '@/lib/socket';
 import { cn } from '@/lib/utils';
 import { Confirmar, type PedidoConfirmacion } from '@/routes/profe/Confirmar';
 import { Paso } from '../niveles/Paso';
+import { colorJugador } from './colores';
+import { nombres } from './Sala';
 import { proyectoDe, vigilar, type Corrio } from '../niveles/revisar';
 import { SoloCompu } from '../scratch/SoloCompu';
 import { URL_EDITOR, useEditorScratch, type VmScratch } from '../scratch/editor';
@@ -61,7 +63,7 @@ export function AlumnoRetos({ estado, recibido, socket, alumno }: Props) {
   const abandonar = () =>
     setConfirmacion({
       titulo: '¿Abandonar el reto?',
-      descripcion: `Gana ${d.rival.nombre}.`,
+      descripcion: d.rivales.length === 1 ? `Gana ${d.rivales[0]!.nombre}.` : 'Los demás siguen jugando.',
       accion: 'Abandonar',
       destructiva: true,
       onConfirmar: () => void enviar({ tipo: 'salir', retoId: d.id }),
@@ -71,12 +73,21 @@ export function AlumnoRetos({ estado, recibido, socket, alumno }: Props) {
     <div className="flex min-h-0 flex-1 flex-col">
       {d.fase !== 'fin' && (
         <div className="flex items-center gap-3 px-3 py-1.5 text-sm">
-          <Corredor avatar={alumno.avatar} nombre="Vos" avance={d.avance} />
+          <Corredor avatar={alumno.avatar} nombre="Vos" avance={d.avance} color={d.orden} />
           <span className="min-w-12 text-center font-bold tabular-nums" aria-label="Tiempo que queda">
             {/* El quiz ya trae su reloj grande. */}
             {restante === null || d.juego === 'quiz' ? 'vs' : formatoReloj(restante)}
           </span>
-          <Corredor avatar={d.rival.avatar} nombre={d.rival.conectado ? d.rival.nombre : `${d.rival.nombre} (se desconectó)`} avance={d.rival.avance} derecha />
+          {d.rivales.map((r, i) => (
+            <Corredor
+              key={r.alumnoId}
+              avatar={r.avatar}
+              nombre={r.fuera === 'abandono' ? `${r.nombre} (abandonó)` : r.fuera || !r.conectado ? `${r.nombre} (se desconectó)` : r.nombre}
+              avance={r.avance}
+              color={i < d.orden ? i : i + 1}
+              apagado={r.fuera !== null}
+            />
+          ))}
           <Button variant="ghost" size="sm" onClick={abandonar}>
             <Flag data-icon="inline-start" />
             <span className="max-sm:sr-only">Abandonar</span>
@@ -101,11 +112,11 @@ export function AlumnoRetos({ estado, recibido, socket, alumno }: Props) {
   );
 }
 
-function Corredor({ avatar, nombre, avance, derecha }: { avatar: string; nombre: string; avance: number; derecha?: boolean }) {
+function Corredor({ avatar, nombre, avance, color, apagado }: { avatar: string; nombre: string; avance: number; color: number; apagado?: boolean }) {
   return (
-    <div className={cn('flex min-w-0 flex-1 items-center gap-2', derecha && 'flex-row-reverse')}>
+    <div className={cn('flex min-w-0 flex-1 items-center gap-2', apagado && 'opacity-50')}>
       <PinAvatar avatar={avatar} tamano={24} />
-      <span className="max-w-[18vw] truncate font-semibold">{nombre}</span>
+      <span className="max-w-[14vw] truncate font-semibold">{nombre}</span>
       <span
         className="flex h-2.5 flex-1 overflow-hidden rounded-full bg-foreground/10"
         role="progressbar"
@@ -115,7 +126,7 @@ function Corredor({ avatar, nombre, avance, derecha }: { avatar: string; nombre:
         aria-valuemax={100}
       >
         <motion.span
-          className={cn('h-full rounded-full', derecha ? 'ml-auto bg-amber-500' : 'bg-pd-celeste-oscuro')}
+          className={cn('h-full rounded-full', colorJugador(color))}
           initial={false}
           animate={{ width: `${avance * 100}%` }}
           transition={MOVIMIENTO.suave}
@@ -139,7 +150,7 @@ function Cuenta({ d, recibido }: { d: DueloReto; recibido: number }) {
   return (
     <Centro>
       <p className="text-xl font-semibold text-muted-foreground sm:text-2xl">
-        {NOMBRE_RETO[d.juego]} contra {d.rival.nombre}
+        {NOMBRE_RETO[d.juego]} contra {nombres(d.rivales)}
       </p>
       <AnimatePresence mode="popLayout">
         <motion.span
@@ -188,7 +199,7 @@ function Quiz({ d, recibido, enviar }: PropsDuelo) {
         <h1 className="text-3xl font-extrabold sm:text-4xl">Terminaste</h1>
         <Aciertos aciertos={q.aciertos} total={q.total} />
         <p className="flex items-center gap-2 text-lg text-muted-foreground">
-          <Spinner /> Esperando a que termine {d.rival.nombre}…
+          <Spinner /> {d.rivales.length === 1 ? `Esperando a que termine ${d.rivales[0]!.nombre}…` : 'Esperando a que terminen los demás…'}
         </p>
       </Centro>
     );
@@ -290,7 +301,7 @@ function Scratch({ d, recibido, enviar }: PropsDuelo) {
             <Centro>
               <h1 className="text-3xl font-extrabold">{vm ? 'Ya estás' : 'Abriendo Scratch…'}</h1>
               <p className="flex items-center gap-2 text-lg text-muted-foreground">
-                <Spinner /> {vm ? `Esperando a ${d.rival.nombre}. Arrancan a la vez.` : 'Arrancan cuando estén los dos.'}
+                <Spinner /> {vm ? `Esperando a ${nombres(d.rivales)}. Arrancan a la vez.` : 'Arrancan cuando estén todos.'}
               </p>
             </Centro>
           ) : (
@@ -304,45 +315,83 @@ function Scratch({ d, recibido, enviar }: PropsDuelo) {
 
 function Resultado({ d, enviar }: Omit<PropsDuelo, 'recibido'>) {
   const r = d.resultado!;
-  const gano = r.salida === 'gano';
+  const cortado = r.motivo === 'cortado';
+  const total = r.tabla.length;
+  const primeros = r.tabla.filter((t) => t.puesto === 1);
+  const gano = !cortado && r.puesto === 1 && r.fuera === null;
+  const empate = gano && primeros.length > 1;
+  const otro = d.rivales[0]!;
+  const ganador = primeros.find((t) => !t.yo);
   useEffect(() => {
     vibrar(gano ? [40, 60, 40, 60, 120] : 40);
-    if (gano && !esLiviano()) void confetti({ particleCount: 90, spread: 80, origin: { y: 0.6 }, disableForReducedMotion: true, ticks: 180 });
-  }, [gano]);
+    if (gano && !empate && !esLiviano()) void confetti({ particleCount: 90, spread: 80, origin: { y: 0.6 }, disableForReducedMotion: true, ticks: 180 });
+  }, [gano, empate]);
 
-  const detalle =
-    r.motivo === 'cortado'
-      ? 'El profe cortó el reto.'
-      : r.motivo === 'abandono'
-        ? r.fuiYo
-          ? 'Abandonaste.'
-          : `${d.rival.nombre} abandonó.`
-        : r.motivo === 'desconexion'
-          ? r.fuiYo
-            ? 'Se te cortó la conexión.'
-            : `A ${d.rival.nombre} se le cortó la conexión.`
+  const mios = r.tabla.find((t) => t.yo)?.puntos ?? 0;
+  const detalle = cortado
+    ? 'El profe cortó el reto.'
+    : r.fuera === 'abandono'
+      ? 'Abandonaste.'
+      : r.fuera === 'desconexion'
+        ? 'Se te cortó la conexión.'
+        : r.motivo === 'abandono' || r.motivo === 'desconexion'
+          ? total === 2
+            ? r.motivo === 'abandono'
+              ? `${otro.nombre} abandonó.`
+              : `A ${otro.nombre} se le cortó la conexión.`
+            : 'Los demás se fueron.'
           : d.juego === 'quiz'
-            ? `Respondiste bien ${r.mios} y ${d.rival.nombre}, ${r.suyos}.`
+            ? total === 2
+              ? `Respondiste bien ${mios} y ${otro.nombre}, ${r.tabla.find((t) => !t.yo)!.puntos}.`
+              : `Respondiste bien ${mios}.`
             : r.motivo === 'tiempo'
               ? 'Se terminó el tiempo.'
               : gano
                 ? 'Terminaste primero.'
-                : `${d.rival.nombre} terminó primero.`;
+                : `${ganador?.nombre ?? otro.nombre} terminó primero.`;
+  const titulo = cortado
+    ? 'Se cortó el reto'
+    : empate
+      ? '¡Empate!'
+      : gano
+        ? '¡Ganaste!'
+        : total === 2 || r.puesto === null
+          ? `Esta vez ganó ${ganador?.nombre ?? otro.nombre}`
+          : `Saliste ${r.puesto}.º de ${total}`;
+  const emoji = cortado ? '✋' : empate ? '🤝' : gano ? '🏆' : total > 2 && r.puesto === 2 ? '🥈' : total > 2 && r.puesto === 3 ? '🥉' : '💪';
+  const revancha = d.rivales.filter((x) => x.conectado);
+  const puntos = (n: number) => (d.juego === 'quiz' ? `${n} bien` : d.juego === 'scratch' ? `${n} ${n === 1 ? 'paso' : 'pasos'}` : '');
+
   return (
     <Centro>
       <motion.span className="text-7xl bajo:text-5xl" aria-hidden initial={{ scale: 0, rotate: -20 }} animate={{ scale: 1, rotate: 0 }} transition={MOVIMIENTO.rebote}>
-        {r.motivo === 'cortado' ? '✋' : gano ? '🏆' : r.salida === 'empate' ? '🤝' : '💪'}
+        {emoji}
       </motion.span>
-      <h1 className="text-4xl font-extrabold sm:text-5xl bajo:text-3xl">
-        {r.motivo === 'cortado' ? 'Se cortó el reto' : gano ? '¡Ganaste!' : r.salida === 'empate' ? '¡Empate!' : `Esta vez ganó ${d.rival.nombre}`}
-      </h1>
+      <h1 className="text-4xl font-extrabold sm:text-5xl bajo:text-3xl">{titulo}</h1>
       <p className="text-lg text-muted-foreground sm:text-xl">{detalle}</p>
+      {total > 2 && !cortado && (
+        <ol className="flex w-full max-w-sm flex-col gap-1.5 text-left" aria-label="Cómo quedaron">
+          {r.tabla.map((t) => (
+            <li key={t.alumnoId} className={cn('flex items-center gap-3 rounded-2xl px-3 py-1.5', t.yo ? 'bg-pd-celeste-claro dark:bg-pd-celeste-oscuro/30' : 'bg-muted/60')}>
+              <span className="w-6 text-center font-extrabold tabular-nums">{t.puesto}.º</span>
+              <PinAvatar avatar={t.avatar} tamano={28} />
+              <span className="min-w-0 flex-1 truncate font-bold">{t.yo ? 'Vos' : t.nombre}</span>
+              <span className="text-sm text-muted-foreground">{t.fuera === 'abandono' ? 'abandonó' : t.fuera ? 'se desconectó' : puntos(t.puntos)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
       <div className="flex flex-wrap justify-center gap-3">
         <Button size="lg" onClick={() => void enviar({ tipo: 'salir', retoId: d.id })}>
           Volver a la sala
         </Button>
-        {r.motivo !== 'cortado' && (
-          <Button size="lg" variant="outline" disabled={!d.rival.conectado} onClick={() => void enviar({ tipo: 'retar', alumnoId: d.rival.alumnoId, juego: d.juego })}>
+        {!cortado && (
+          <Button
+            size="lg"
+            variant="outline"
+            disabled={revancha.length === 0}
+            onClick={() => void enviar({ tipo: 'retar', alumnoIds: revancha.map((x) => x.alumnoId), juego: d.juego })}
+          >
             <RotateCcw data-icon="inline-start" />
             Revancha
           </Button>

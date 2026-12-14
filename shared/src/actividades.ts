@@ -18,7 +18,7 @@ export interface MapaActividades {
   scratch: { opciones: OpcionesScratch; accion: AccionScratch; envio: null; vista: VistaScratch };
   /** Niveles de Scratch: los proyectos viajan por HTTP; el avance, por el socket. */
   niveles: { opciones: OpcionesNiveles; accion: AccionNiveles; envio: EnvioNiveles; vista: VistaNiveles };
-  /** Retos de a dos: están prendidos de fondo y la sala de espera sigue igual. */
+  /** Retos de 2 a 4: están prendidos de fondo y la sala de espera sigue igual. */
   retos: { opciones: null; accion: AccionRetos; envio: EnvioRetos; vista: VistaRetos };
 }
 

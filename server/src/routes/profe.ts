@@ -11,6 +11,7 @@ import { actividadEnCursoDe, cerrarActividadTerminada } from '../actividades/con
 import { alCambiarAlumno, partidaActual } from '../juego/control';
 import { emitirPresencia, expulsarAlumno, getIo } from '../realtime';
 import { editarAlumno } from '../editarAlumno';
+import { agregarInvitados, MAX_INVITADOS_POR_VEZ, vaciarInvitado } from '../invitados';
 import { error, idDe, textoLimpio } from './util';
 
 export const profe = Router();
@@ -114,6 +115,27 @@ profe.post('/comisiones/:id/alumnos', requireProfe, (req, res) => {
   res.status(201).json(aAlumnoPublico(buscarAlumno(Number(lastInsertRowid))!));
 });
 
+/** Invitado 1, Invitado 2…: cuentas sin contraseña para alguien que viene una vez o se olvidó la suya. */
+profe.post('/comisiones/:id/invitados', requireProfe, (req, res) => {
+  const comisionId = idDe(req.params.id);
+  if (!comisionId || !existeComision(comisionId)) return error(res, 404, 'Esa comisión no existe.');
+  const cantidad = Number(req.body?.cantidad);
+  if (!Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAX_INVITADOS_POR_VEZ) {
+    return error(res, 400, `Elegí entre 1 y ${MAX_INVITADOS_POR_VEZ} invitados.`);
+  }
+  const agregados = agregarInvitados(comisionId, cantidad);
+  res.status(201).json({ agregados, alumnos: listarAlumnos(comisionId) });
+});
+
+/** Deja a todos los invitados de la comisión como nuevos (los que están conectados salen). */
+profe.post('/comisiones/:id/invitados/vaciar', requireProfe, (req, res) => {
+  const comisionId = idDe(req.params.id);
+  if (!comisionId || !existeComision(comisionId)) return error(res, 404, 'Esa comisión no existe.');
+  const ids = db.prepare<[number], { id: number }>('SELECT id FROM alumnos WHERE comision_id = ? AND invitado = 1').all(comisionId);
+  for (const { id } of ids) vaciarInvitado(id);
+  res.json({ vaciados: ids.length, alumnos: listarAlumnos(comisionId) });
+});
+
 /** Pegar una lista de nombres, uno por línea (también acepta comas o punto y coma). */
 profe.post('/comisiones/:id/alumnos/lote', requireProfe, (req, res) => {
   const comisionId = idDe(req.params.id);
@@ -160,7 +182,9 @@ profe.delete('/alumnos/:id', requireProfe, (req, res) => {
 /** Borra el hash: el alumno crea una contraseña nueva en su próximo ingreso. */
 profe.post('/alumnos/:id/restaurar', requireProfe, (req, res) => {
   const id = idDe(req.params.id);
-  if (!id || !buscarAlumno(id)) return error(res, 404, 'Ese alumno no existe.');
+  const fila = id ? buscarAlumno(id) : undefined;
+  if (!id || !fila) return error(res, 404, 'Ese alumno no existe.');
+  if (fila.invitado === 1) return error(res, 400, 'Los invitados no tienen contraseña.');
   db.prepare('UPDATE alumnos SET password_hash = NULL WHERE id = ?').run(id);
   borrarTokensDeAlumno(id);
   expulsarAlumno(id);

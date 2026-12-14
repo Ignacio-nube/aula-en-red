@@ -65,14 +65,19 @@ export function SalaEspera({ token, alumno, nombreCurso, onSalir, onActualizar }
 
   useEffect(() => {
     if (!socket) return;
-    const expirada = () => onSalir('Se cerró tu sesión (dura 2 horas). Volvé a ingresar con tu contraseña.');
+    const expirada = () =>
+      onSalir(
+        alumno.invitado
+          ? 'Se cerró tu sesión. Tocá tu nombre para volver a entrar.'
+          : 'Se cerró tu sesión (dura 2 horas). Volvé a ingresar con tu contraseña.',
+      );
     socket.on('sesion:expirada', expirada);
     socket.on('alumno:bienvenida', onActualizar);
     return () => {
       socket.off('sesion:expirada', expirada);
       socket.off('alumno:bienvenida', onActualizar);
     };
-  }, [socket, onSalir, onActualizar]);
+  }, [socket, onSalir, onActualizar, alumno.invitado]);
 
   // Esperando al profe: el fondo que eligió (en modo liviano, que es para compus lentas, queda quieto).
   const esperando = !compacto;
@@ -192,7 +197,8 @@ function Espera({
   onEditar: () => void;
   children: ReactNode;
 }) {
-  const primerNombre = alumno.nombre.split(' ')[0];
+  // A un invitado se lo saluda con el número: "Hola, Invitado" solo no dice cuál es.
+  const primerNombre = alumno.invitado ? alumno.nombre : alumno.nombre.split(' ')[0];
   return (
     // Centrado con my-auto (no justify-center): si no entra en pantallas bajas, arranca desde arriba y se
     // scrollea, en vez de quedar el pin cortado debajo del encabezado. El pt deja lugar al vaivén del pin.

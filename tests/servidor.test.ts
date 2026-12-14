@@ -210,7 +210,7 @@ describe('borrar cosas en plena clase', { concurrency: false }, () => {
           await profe.accion({ tipo: 'empezar' });
           await hasta('la carrera', () => uno!.actividad?.tipo === 'tipeo' && uno!.vista('tipeo').fase === 'carrera', 6000);
         }
-        if (que === 'retos') await uno!.enviar({ tipo: 'retar', alumnoId: c.alumnos[1]!.id, juego: 'tipeo' });
+        if (que === 'retos') await uno!.enviar({ tipo: 'retar', alumnoIds: [c.alumnos[1]!.id], juego: 'tipeo' });
       }
       const r = await s.pedir(`/comisiones/${c.id}`, { metodo: 'DELETE' });
       await pausa(300);
@@ -249,7 +249,7 @@ describe('datos basura', { concurrency: false }, () => {
   const BASURA: unknown[] = [null, undefined, 0, -1, 1e308, NaN, '', 'x', 'a'.repeat(100_000), true, [], [[[]]], [null], {}, { tipo: null }, { tipo: 'x' }, { tipo: '__proto__' }, { tipo: 'constructor' }];
   const TIPOS = [
     'iniciar', 'siguiente', 'empezar', 'terminar', 'otraVuelta', 'mostrar', 'ocultar', 'tope', 'explicar', 'aprobar', 'reiniciar', 'revelar', 'podio', 'cortar', 'reabrir', 'accion',
-    'retar', 'cancelar', 'contestar', 'listo', 'tipeo', 'respuesta', 'pasos', 'salir', 'entrar', 'avance', 'ir', 'libre', 'moverEquipo', 'cantidadEquipos', 'mezclarEquipos', 'modoRanking', 'retomar', 'descartar',
+    'retar', 'empezar', 'quizzes', 'cancelar', 'contestar', 'listo', 'tipeo', 'respuesta', 'pasos', 'salir', 'entrar', 'avance', 'ir', 'libre', 'moverEquipo', 'cantidadEquipos', 'mezclarEquipos', 'modoRanking', 'retomar', 'descartar',
   ];
   const ALUMNO = ['juego:responder', 'juego:tipeo', 'mano:cambiar', 'senal:cambiar', 'pregunta:enviar', 'encuesta:responder', 'actividad:enviar'];
   const PROFE = ['juego:control', 'presentacion:control', 'manos:bajar', 'senales:limpiar', 'preguntas:accion', 'atencion:cambiar', 'encuesta:control', 'actividad:control'];

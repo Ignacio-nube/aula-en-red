@@ -124,7 +124,7 @@ export function HerramientasClase() {
                 <FieldDescription>
                   {ocupada
                     ? 'Esperá a que termine lo que está en curso.'
-                    : 'En la sala de espera pueden retarse de a dos: tipeo, quiz o Scratch. Se apagan solos cuando empezás otra cosa.'}
+                    : 'En la sala de espera pueden retarse de 2 a 4: tipeo, quiz o Scratch. Se apagan solos cuando empezás otra cosa.'}
                 </FieldDescription>
               </FieldContent>
             </Field>

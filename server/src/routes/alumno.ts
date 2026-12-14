@@ -7,6 +7,8 @@ import { alSalirAlumno } from '../clase/participacion';
 import { db, getConfig } from '../db';
 import { aAlumnoPublico, buscarAlumno, existeComision, listarAlumnos, listarComisiones } from '../db/alumnos';
 import { editarAlumno } from '../editarAlumno';
+import { entrarComoInvitado } from '../invitados';
+import { estaConectado } from '../realtime';
 import { error, idDe } from './util';
 
 export const alumno = Router();
@@ -32,6 +34,7 @@ alumno.post('/alumno/crear-password', async (req, res) => {
   const password = req.body?.password;
   const fila = id ? buscarAlumno(id) : undefined;
   if (!id || !fila) return error(res, 404, 'No te encontramos en la lista. Avisale al profe.');
+  if (fila.invitado === 1) return error(res, 409, 'Los invitados entran sin contraseña.');
   if (fila.password_hash !== null) return error(res, 409, 'Ya tenés contraseña. Ingresala para entrar.');
   if (typeof password !== 'string' || password.length > MAX_PASSWORD) return error(res, 400, 'Escribí una contraseña.');
 
@@ -56,6 +59,7 @@ alumno.post('/alumno/login', async (req, res) => {
   const password = req.body?.password;
   const fila = id ? buscarAlumno(id) : undefined;
   if (!id || !fila) return error(res, 404, 'No te encontramos en la lista. Avisale al profe.');
+  if (fila.invitado === 1) return error(res, 409, 'Los invitados entran sin contraseña.');
   if (fila.password_hash === null) return error(res, 409, 'Todavía no tenés contraseña. Creá una nueva.');
   if (typeof password !== 'string' || password.length > MAX_PASSWORD) return error(res, 400, 'Escribí tu contraseña.');
 
@@ -63,6 +67,17 @@ alumno.post('/alumno/login', async (req, res) => {
     return error(res, 401, 'Esa no es. Probá de nuevo o pedile al profe que la restaure.');
   }
   const sesion: SesionAlumno = { token: nuevoToken('alumno', id), alumno: aAlumnoPublico(fila) };
+  res.json(sesion);
+});
+
+/** Un invitado entra con un toque. Si lo usaron otro día, empieza de cero. */
+alumno.post('/alumno/invitado', (req, res) => {
+  const id = idDe(req.body?.alumnoId);
+  const fila = id ? buscarAlumno(id) : undefined;
+  if (!id || !fila || fila.invitado !== 1) return error(res, 404, 'Ese invitado ya no está. Elegí otro.');
+  if (estaConectado(id)) return error(res, 409, 'Ese invitado está en uso. Elegí otro.');
+  const actual = entrarComoInvitado(id);
+  const sesion: SesionAlumno = { token: nuevoToken('alumno', actual), alumno: aAlumnoPublico(buscarAlumno(actual)!) };
   res.json(sesion);
 });
 

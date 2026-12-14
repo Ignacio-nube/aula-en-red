@@ -334,4 +334,9 @@ export const MIGRACIONES: readonly string[] = [
     PRIMARY KEY (alumno_id, nivel)
   );
   `,
+  /* 10: Cuentas de invitado (Invitado 1, Invitado 2…): entran sin contraseña y empiezan de cero cada día que
+         alguien las usa. `ultimo_ingreso` es la fecha local (AAAA-MM-DD) del último ingreso. */ `
+  ALTER TABLE alumnos ADD COLUMN invitado INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE alumnos ADD COLUMN ultimo_ingreso TEXT;
+  `,
 ];

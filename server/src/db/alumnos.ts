@@ -10,6 +10,10 @@ export interface FilaAlumno {
   creado_en: string;
   /** Sin uso: quedó de cuando el alumno podía cambiarse el nombre (migración 6). */
   nombre_anterior: string | null;
+  /** Cuenta de invitado: entra sin contraseña. */
+  invitado: number;
+  /** Fecha local (AAAA-MM-DD) del último ingreso de un invitado. */
+  ultimo_ingreso: string | null;
 }
 
 export function aAlumnoPublico(f: FilaAlumno): AlumnoPublico {
@@ -19,6 +23,7 @@ export function aAlumnoPublico(f: FilaAlumno): AlumnoPublico {
     nombre: f.nombre,
     avatar: f.avatar,
     tienePassword: f.password_hash !== null,
+    invitado: f.invitado === 1,
   };
 }
 
@@ -38,7 +43,10 @@ export function existeComision(id: number): boolean {
 
 export function listarAlumnos(comisionId: number): AlumnoPublico[] {
   return db
-    .prepare<[number], FilaAlumno>('SELECT * FROM alumnos WHERE comision_id = ? ORDER BY nombre COLLATE NOCASE')
+    // Los invitados van al final, en orden de número (Invitado 2 antes que Invitado 10).
+    .prepare<[number], FilaAlumno>(
+      'SELECT * FROM alumnos WHERE comision_id = ? ORDER BY invitado, CASE WHEN invitado = 1 THEN length(nombre) END, nombre COLLATE NOCASE',
+    )
     .all(comisionId)
     .map(aAlumnoPublico);
 }

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import { ChevronLeft, RotateCw } from 'lucide-react';
-import type { AlumnoPublico, Comision } from '@aula/shared';
+import { toast } from 'sonner';
+import type { AlumnoPublico, Comision, SesionAlumno } from '@aula/shared';
 import { Logo } from '@/components/pd/Logo';
 import { PinAvatar, PinLoader } from '@/components/pd/Pin';
 import { Tocable } from '@/components/pd/Tocable';
@@ -14,11 +15,25 @@ interface Props {
   comision: Comision;
   onVolver: () => void;
   onElegir: (alumno: AlumnoPublico) => void;
+  /** Un invitado entra directo, sin contraseña. */
+  onEntrar: (sesion: SesionAlumno) => void;
 }
 
-export function ElegirNombre({ comision, onVolver, onElegir }: Props) {
+export function ElegirNombre({ comision, onVolver, onElegir, onEntrar }: Props) {
   const [alumnos, setAlumnos] = useState<AlumnoPublico[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [entrando, setEntrando] = useState<number | null>(null);
+
+  const entrarInvitado = async (a: AlumnoPublico) => {
+    setEntrando(a.id);
+    try {
+      onEntrar(await api<SesionAlumno>('/alumno/invitado', { method: 'POST', body: { alumnoId: a.id } }));
+    } catch (e) {
+      toast.error(mensajeDe(e));
+      setEntrando(null);
+      cargar();
+    }
+  };
 
   const cargar = () => {
     setError(null);
@@ -78,11 +93,15 @@ export function ElegirNombre({ comision, onVolver, onElegir }: Props) {
             <motion.li key={a.id} variants={item}>
               {/* En el celu, el avatar va arriba: así el nombre tiene todo el ancho y no se corta a mitad de palabra. */}
               <Tocable
-                onClick={() => onElegir(a)}
+                onClick={() => (a.invitado ? void entrarInvitado(a) : onElegir(a))}
+                disabled={entrando !== null}
                 className="flex h-full w-full flex-col items-center gap-2 p-3 text-center sm:flex-row sm:gap-3 sm:pr-4 sm:text-left"
               >
                 <PinAvatar avatar={a.avatar} tamano={44} />
-                <span className="min-w-0 text-base leading-tight font-semibold text-balance hyphens-auto sm:text-lg">{a.nombre}</span>
+                <span className="flex min-w-0 flex-col">
+                  <span className="text-base leading-tight font-semibold text-balance hyphens-auto sm:text-lg">{a.nombre}</span>
+                  {a.invitado && <span className="text-sm text-muted-foreground">{entrando === a.id ? 'Entrando…' : 'Sin contraseña'}</span>}
+                </span>
               </Tocable>
             </motion.li>
           ))}

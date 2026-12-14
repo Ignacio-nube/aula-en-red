@@ -124,15 +124,26 @@ En **Clase en vivo → Herramientas de la clase**:
 
 ### Retos entre alumnos
 
-Se retan de a dos a una carrera de tipeo, un quiz corto o un nivel de Scratch.
+Se retan de 2 a 4 a una carrera de tipeo, un quiz corto o un nivel de Scratch.
 
 1. En **Clase en vivo → Herramientas de la clase**, prendé **Retos**.
-2. En la sala de espera aparece **Retar a alguien**: eligen a quién y a qué, y el otro acepta.
-3. La pantalla grande muestra los retos en vivo. Desde el panel podés cortar uno.
+2. En la sala de espera aparece **Retar a alguien**: tildan hasta 3 compañeros, eligen a qué y los otros aceptan. Arranca cuando contestaron todos (se juega con los que aceptaron), o antes con **Empezar ya**.
+3. La pantalla grande muestra los retos en vivo, con una barra por jugador. Desde el panel podés cortar uno.
 
-- Las preguntas salen solo de quizzes que esa comisión **ya jugó**, así nadie ve uno por adelantado.
+- Al final cada uno ve su puesto. Si alguien abandona, queda último y los demás siguen jugando.
+- **Preguntas del quiz**: debajo del interruptor tildás de qué quizzes salen. La primera vez vienen tildados los que esa comisión ya jugó, y después se recuerda lo que elegiste. Si no hay ninguno tildado, el Quiz aparece apagado.
+- En Scratch se juega el nivel más alto que todos ya completaron.
 - No cambian los resultados, las marcas de tipeo ni el avance en los niveles.
 - Se apagan solos cuando empezás otra cosa.
+
+### Invitados (sin contraseña)
+
+Para alguien que viene una sola vez o se olvidó la contraseña. En **Comisiones**, tocá **Agregar invitados** y decí cuántos: se crean Invitado 1, Invitado 2…
+
+- En la lista de nombres aparecen al final, con «Sin contraseña». Un toque y entran.
+- Un invitado no se puede usar en dos compus a la vez.
+- **Se vacían solos**: si alguien entra como invitado otro día, empieza de cero (sin Drive, niveles ni entregas de antes). En el mismo día, si sale y vuelve, sigue con lo suyo.
+- Para limpiarlos en el momento: menú **⋮** de la comisión → **Vaciar invitados**.
 
 ### Niveles de Scratch
 

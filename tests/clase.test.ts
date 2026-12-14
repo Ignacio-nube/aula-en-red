@@ -76,13 +76,17 @@ describe('24 alumnos a la vez', { concurrency: false }, () => {
     assert.ok(guardados.every((r) => r.status === 201));
     await profe.bien('actividad:control', { tipo: 'cerrar' });
 
-    // 12 retos a la vez.
+    // 6 retos de a 4, a la vez.
     await profe.bien('actividad:control', { tipo: 'iniciar', actividad: 'retos', comisionId: grande.id, opciones: null });
     await hasta('los retos', () => todos.every((c) => c.actividad?.tipo === 'retos'));
-    for (let i = 0; i < 24; i += 2) assert.ok((await medido(todos[i]!, 'actividad:enviar', { tipo: 'retar', alumnoId: grande.alumnos[i + 1]!.id, juego: 'quiz' })).ok);
-    await hasta('las invitaciones', () => todos.every((c, i) => i % 2 === 0 || c.vista('retos').yo!.invitacion));
-    await Promise.all(todos.map((c, i) => (i % 2 ? medido(c, 'actividad:enviar', { tipo: 'contestar', acepta: true }) : null)));
-    await hasta('que jueguen los 12', () => todos.every((c) => c.vista('retos').yo!.duelo?.fase === 'juego'), 8000);
+    for (let i = 0; i < 24; i += 4) {
+      const alumnoIds = [1, 2, 3].map((k) => grande.alumnos[i + k]!.id);
+      assert.ok((await medido(todos[i]!, 'actividad:enviar', { tipo: 'retar', alumnoIds, juego: 'quiz' })).ok);
+    }
+    await hasta('las invitaciones', () => todos.every((c, i) => i % 4 === 0 || c.vista('retos').yo!.invitacion));
+    await Promise.all(todos.map((c, i) => (i % 4 ? medido(c, 'actividad:enviar', { tipo: 'contestar', acepta: true }) : null)));
+    await hasta('que jueguen los 24', () => todos.every((c) => c.vista('retos').yo!.duelo?.fase === 'juego'), 8000);
+    assert.ok(todos.every((c) => c.vista('retos').yo!.duelo!.rivales.length === 3));
     await Promise.all(
       todos.map(async (c) => {
         const d = c.vista('retos').yo!.duelo!;
@@ -92,7 +96,7 @@ describe('24 alumnos a la vez', { concurrency: false }, () => {
         }
       }),
     );
-    await hasta('que terminen los 12', () => profe.vista('retos').jugados === 12);
+    await hasta('que terminen los 6', () => profe.vista('retos').jugados === 6);
     for (const c of todos) c.cerrar();
   });
 
@@ -102,12 +106,14 @@ describe('24 alumnos a la vez', { concurrency: false }, () => {
     await profe.bien('actividad:control', { tipo: 'iniciar', actividad: 'retos', comisionId: id, opciones: null });
     for (let v = 0; v < 60; v++) {
       const a = mios[Math.floor(Math.random() * mios.length)]!;
-      const b = mios[Math.floor(Math.random() * mios.length)]!;
+      // A uno, dos o tres al azar (a veces repetidos o él mismo: el servidor tiene que aguantarlo).
+      const otros = Array.from({ length: 1 + Math.floor(Math.random() * 3) }, () => mios[Math.floor(Math.random() * mios.length)]!.id);
       const azar = Math.random();
       if (azar < 0.3) {
         clase[a.i]!.cerrar();
         clase[a.i] = await s.entrar(a.token);
-      } else if (azar < 0.7) await clase[a.i]!.enviar({ tipo: 'retar', alumnoId: b.id, juego: 'tipeo' });
+      } else if (azar < 0.65) await clase[a.i]!.enviar({ tipo: 'retar', alumnoIds: otros, juego: 'tipeo' });
+      else if (azar < 0.7) await clase[a.i]!.enviar({ tipo: 'empezar' });
       else if (azar < 0.9) await clase[a.i]!.enviar({ tipo: 'contestar', acepta: Math.random() < 0.7 });
       else {
         const d = clase[a.i]!.actividad?.tipo === 'retos' ? clase[a.i]!.vista('retos').yo?.duelo : null;

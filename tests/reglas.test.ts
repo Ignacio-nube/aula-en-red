@@ -9,7 +9,7 @@ import {
   CATEGORIAS_BLOQUE,
   cumplePaso,
   esRespuestaCorrecta,
-  ganadorReto,
+  puestosReto,
   guionDe,
   importarPreguntas,
   leerProyecto,
@@ -72,12 +72,35 @@ describe('importar preguntas', () => {
   });
 });
 
-describe('retos: quién gana', () => {
+describe('retos: puestos', () => {
   it('más puntos; si empatan, el más rápido', () => {
-    assert.equal(ganadorReto({ puntos: 4, tiempoMs: 90 }, { puntos: 3, tiempoMs: 10 }), 0);
-    assert.equal(ganadorReto({ puntos: 3, tiempoMs: 90 }, { puntos: 3, tiempoMs: 10 }), 1);
-    assert.equal(ganadorReto({ puntos: 3, tiempoMs: null }, { puntos: 3, tiempoMs: 10 }), 1);
-    assert.equal(ganadorReto({ puntos: 0, tiempoMs: null }, { puntos: 0, tiempoMs: null }), null);
+    assert.deepEqual(puestosReto([{ puntos: 4, tiempoMs: 90 }, { puntos: 3, tiempoMs: 10 }]), [1, 2]);
+    assert.deepEqual(puestosReto([{ puntos: 3, tiempoMs: 90 }, { puntos: 3, tiempoMs: 10 }]), [2, 1]);
+    assert.deepEqual(puestosReto([{ puntos: 3, tiempoMs: null }, { puntos: 3, tiempoMs: 10 }]), [2, 1]);
+    assert.deepEqual(puestosReto([{ puntos: 0, tiempoMs: null }, { puntos: 0, tiempoMs: null }]), [1, 1]);
+  });
+
+  it('de a cuatro: los empatados comparten puesto y el siguiente salta', () => {
+    assert.deepEqual(
+      puestosReto([
+        { puntos: 2, tiempoMs: 50 },
+        { puntos: 5, tiempoMs: 80 },
+        { puntos: 2, tiempoMs: 50 },
+        { puntos: 1, tiempoMs: 10 },
+      ]),
+      [2, 1, 2, 4],
+    );
+  });
+
+  it('el que se fue queda detrás, aunque tenga más puntos', () => {
+    assert.deepEqual(
+      puestosReto([
+        { puntos: 9, tiempoMs: null, fuera: true },
+        { puntos: 1, tiempoMs: null },
+        { puntos: 0, tiempoMs: null },
+      ]),
+      [3, 1, 2],
+    );
   });
 });
 

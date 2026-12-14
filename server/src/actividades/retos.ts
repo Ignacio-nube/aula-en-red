@@ -1,13 +1,14 @@
 import {
   esRespuestaCorrecta,
-  ganadorReto,
   JUEGOS_RETO,
   LETRAS_POR_PALABRA,
+  MAX_RIVALES,
   mezclar,
   NIVELES_SCRATCH,
   PPM_MAXIMO,
   PREGUNTAS_RETO,
   problemasPregunta,
+  puestosReto,
   textoFacil,
   TIEMPOS_RETO,
   type AccionRetos,
@@ -20,13 +21,14 @@ import {
   type MotivoReto,
   type PersonaReto,
   type PreguntaQuiz,
-  type Quiz,
   type RespuestaJuego,
   type RolSocket,
+  type SalidaReto,
   type TarjetaReto,
   type VistaRetos,
 } from '@aula/shared';
-import { db } from '../db';
+import { db, guardarEstado, leerEstado } from '../db';
+import { leerQuiz } from '../db/quizzes';
 import { listarTextos } from '../db/tipeo';
 import type { ContextoActividad, InstanciaActividad, ModuloActividad } from './tipos';
 
@@ -43,7 +45,9 @@ interface Jugador extends PersonaReto {
   pasos: boolean[];
   tiempoMs: number | null;
   listo: boolean;
-  /** Volvió a la sala: ya no mira el resultado. */
+  /** Abandonó o se desconectó: los demás siguen. */
+  fuera: SalidaReto | null;
+  /** Volvió a la sala: ya no mira este reto. */
   salio: boolean;
   seFue: NodeJS.Timeout | null;
 }
@@ -52,7 +56,7 @@ interface Reto {
   id: number;
   juego: JuegoReto;
   fase: FaseReto;
-  jugadores: [Jugador, Jugador];
+  jugadores: Jugador[];
   texto: string;
   preguntas: PreguntaQuiz[];
   nivel: number;
@@ -60,32 +64,38 @@ interface Reto {
   inicio: number;
   finFase: number;
   timer: NodeJS.Timeout | null;
-  resultado: { ganador: 0 | 1 | null; motivo: MotivoReto; culpable: number | null; cuando: number } | null;
+  resultado: { puestos: (number | null)[]; motivo: MotivoReto } | null;
 }
 
-interface Invitacion {
+/** Un reto que todavía no arrancó: el que retó y lo que fue contestando cada invitado. */
+interface Pedido {
   de: PersonaReto;
-  a: PersonaReto;
+  invitados: (PersonaReto & { acepta: boolean | null })[];
   juego: JuegoReto;
   vence: number;
   timer: NodeJS.Timeout;
 }
 
-/** Preguntas de quizzes que esta comisión ya jugó: nadie ve por adelantado uno que falta tomar. */
-function preguntasJugadas(comisionId: number): PreguntaQuiz[] {
-  const unicas = new Map<string, PreguntaQuiz>();
-  const filas = db
-    .prepare<[number], { quiz_json: string; ultima_cerrada: number }>(
-      'SELECT quiz_json, ultima_cerrada FROM sesiones WHERE comision_id = ? AND ultima_cerrada >= 0 ORDER BY id DESC LIMIT 30',
+const claveQuizzes = (comisionId: number) => `retos-quizzes:${comisionId}`;
+
+/** Los quizzes elegidos para esta comisión. La primera vez, los que ya jugó en clase. */
+export function quizzesDeRetos(comisionId: number): number[] {
+  const guardados = leerEstado<number[]>(claveQuizzes(comisionId));
+  if (Array.isArray(guardados)) return guardados.filter((n) => Number.isInteger(n));
+  return db
+    .prepare<[number], { quiz_id: number }>(
+      'SELECT DISTINCT quiz_id FROM sesiones WHERE comision_id = ? AND ultima_cerrada >= 0 AND quiz_id IS NOT NULL ORDER BY quiz_id',
     )
-    .all(comisionId);
-  for (const f of filas) {
-    try {
-      for (const p of (JSON.parse(f.quiz_json) as Quiz).preguntas.slice(0, f.ultima_cerrada + 1)) {
-        if (p.tipo !== 'tipeo' && problemasPregunta(p).length === 0) unicas.set(p.texto.trim().toLowerCase(), p);
-      }
-    } catch (err) {
-      console.error('No se pudo leer un quiz jugado:', err);
+    .all(comisionId)
+    .map((f) => f.quiz_id);
+}
+
+/** Las preguntas que sirven para un reto: sin las de tipeo ni las que tienen algo por completar, sin repetir. */
+function preguntasDe(quizIds: number[]): PreguntaQuiz[] {
+  const unicas = new Map<string, PreguntaQuiz>();
+  for (const id of quizIds) {
+    for (const p of leerQuiz(id)?.preguntas ?? []) {
+      if (p.tipo !== 'tipeo' && problemasPregunta(p).length === 0) unicas.set(p.texto.trim().toLowerCase(), p);
     }
   }
   return [...unicas.values()];
@@ -106,30 +116,34 @@ function textoDeReto(): string {
   return texto.slice(0, texto.lastIndexOf(' ', LETRAS_RETO)).trim();
 }
 
-/** El nivel más alto que los dos ya completaron (o el primero). */
-function nivelDeReto(a: number, b: number): number {
+/** El nivel más alto que todos ya completaron (o el primero). */
+function nivelDeReto(ids: number[]): number {
   const fila = db
-    .prepare<[number, number], { nivel: number | null }>(
-      `SELECT MAX(x.nivel) AS nivel FROM scratch_niveles x JOIN scratch_niveles y ON y.nivel = x.nivel
-       WHERE x.alumno_id = ? AND y.alumno_id = ? AND x.completo = 1 AND y.completo = 1`,
+    .prepare<[string, number], { nivel: number | null }>(
+      `SELECT MAX(nivel) AS nivel FROM (
+         SELECT nivel FROM scratch_niveles WHERE completo = 1 AND alumno_id IN (SELECT value FROM json_each(?))
+         GROUP BY nivel HAVING COUNT(DISTINCT alumno_id) = ?)`,
     )
-    .get(a, b);
+    .get(JSON.stringify(ids), ids.length);
   return Math.min(fila?.nivel ?? 1, NIVELES_SCRATCH.length);
 }
+
+const persona = (a: PersonaReto): PersonaReto => ({ alumnoId: a.alumnoId, nombre: a.nombre, avatar: a.avatar });
 
 class Retos implements InstanciaActividad<'retos'> {
   readonly tipo = 'retos';
   private siguienteId = 1;
   private jugados = 0;
   private readonly retos = new Map<number, Reto>();
-  /** Por quien la recibe. */
-  private readonly invitaciones = new Map<number, Invitacion>();
+  private readonly pedidos = new Set<Pedido>();
   /** "de-a" → hasta cuándo no puede insistir. */
   private readonly rechazos = new Map<string, number>();
-  private readonly preguntas: PreguntaQuiz[];
+  private quizIds: number[];
+  private preguntas: PreguntaQuiz[];
 
   constructor(private readonly ctx: ContextoActividad) {
-    this.preguntas = preguntasJugadas(ctx.comisionId);
+    this.quizIds = quizzesDeRetos(ctx.comisionId);
+    this.preguntas = preguntasDe(this.quizIds);
   }
 
   /** Si se reinicia el servidor vuelven prendidos, sin los que se estaban jugando. */
@@ -145,82 +159,112 @@ class Retos implements InstanciaActividad<'retos'> {
     return [...this.retos.values()].find((r) => r.jugadores.some((j) => j.alumnoId === alumnoId && !j.salio));
   }
 
-  private enviada(alumnoId: number): Invitacion | undefined {
-    return [...this.invitaciones.values()].find((i) => i.de.alumnoId === alumnoId);
+  /** Lo retaron y todavía no contestó. */
+  private invitacionDe(alumnoId: number): Pedido | undefined {
+    return [...this.pedidos].find((p) => p.invitados.some((i) => i.alumnoId === alumnoId && i.acepta === null));
   }
 
-  /** No está jugando ni esperando una respuesta. Mirando un resultado sí se lo puede retar. */
+  /** Retó, o aceptó y espera a que arranque. */
+  private esperaDe(alumnoId: number): Pedido | undefined {
+    return [...this.pedidos].find((p) => p.de.alumnoId === alumnoId || p.invitados.some((i) => i.alumnoId === alumnoId && i.acepta === true));
+  }
+
+  /** No está jugando ni metido en otro reto que todavía no arrancó. Mirando un resultado sí se lo puede retar. */
   private libre(alumnoId: number): boolean {
     const r = this.retoDe(alumnoId);
-    return (!r || r.fase === 'fin') && !this.invitaciones.has(alumnoId) && !this.enviada(alumnoId);
+    return (!r || r.fase === 'fin') && !this.invitacionDe(alumnoId) && !this.esperaDe(alumnoId);
   }
 
-  private sacarInvitacion(i: Invitacion): void {
-    clearTimeout(i.timer);
-    if (this.invitaciones.get(i.a.alumnoId) === i) this.invitaciones.delete(i.a.alumnoId);
+  private sacarPedido(p: Pedido): void {
+    clearTimeout(p.timer);
+    this.pedidos.delete(p);
   }
 
   // --- invitar ---------------------------------------------------------------------------
 
-  private retar(yo: AlumnoConectado, rivalId: number, juego: JuegoReto): Ack {
+  private retar(yo: AlumnoConectado, ids: number[], juego: JuegoReto): Ack {
     if (!JUEGOS_RETO.includes(juego)) return { ok: false, error: 'Ese juego no existe.' };
-    if (rivalId === yo.id) return { ok: false, error: 'Elegí a otra persona.' };
-    const rival = this.ctx.conectados().find((a) => a.id === rivalId);
-    if (!rival) return { ok: false, error: 'Esa persona ya no está conectada.' };
-    if (juego === 'quiz' && !this.hayQuiz) return { ok: false, error: 'Todavía no jugaron ningún quiz en clase.' };
+    if (ids.length === 0) return { ok: false, error: 'Elegí a quién retar.' };
+    if (ids.length > MAX_RIVALES) return { ok: false, error: `Podés retar hasta ${MAX_RIVALES} a la vez.` };
+    if (ids.includes(yo.id)) return { ok: false, error: 'Elegí a otra persona.' };
+    if (juego === 'quiz' && !this.hayQuiz) return { ok: false, error: 'El profe todavía no eligió preguntas para el quiz.' };
 
-    // Se retaron a la vez: no hace falta que nadie acepte.
-    const cruzada = this.invitaciones.get(yo.id);
-    if (cruzada?.de.alumnoId === rivalId) {
-      this.sacarInvitacion(cruzada);
-      this.empezar(cruzada.de, cruzada.a, cruzada.juego);
-      return { ok: true };
-    }
+    // Me había retado uno de los que reto: es como aceptar.
+    const cruzada = this.invitacionDe(yo.id);
+    if (cruzada && ids.includes(cruzada.de.alumnoId)) return this.contestar(yo.id, true);
+
+    const conectados = this.ctx.conectados();
+    const rivales = ids.map((id) => conectados.find((a) => a.id === id));
+    if (rivales.some((r) => !r)) return { ok: false, error: ids.length === 1 ? 'Esa persona ya no está conectada.' : 'Alguno ya no está conectado.' };
     if (!this.libre(yo.id)) return { ok: false, error: 'Primero terminá el reto que tenés.' };
-    if (!this.libre(rivalId)) return { ok: false, error: `${rival.nombre} está en otro reto. Probá en un rato.` };
-    if ((this.rechazos.get(`${yo.id}-${rivalId}`) ?? 0) > ahora()) return { ok: false, error: `${rival.nombre} no puede ahora. Retá a otra persona.` };
+    for (const r of rivales as AlumnoConectado[]) {
+      if (!this.libre(r.id)) return { ok: false, error: `${r.nombre} está en otro reto. Probá en un rato.` };
+      if ((this.rechazos.get(`${yo.id}-${r.id}`) ?? 0) > ahora()) return { ok: false, error: `${r.nombre} no puede ahora. Retá a otra persona.` };
+    }
 
-    const persona = (a: AlumnoConectado): PersonaReto => ({ alumnoId: a.id, nombre: a.nombre, avatar: a.avatar });
-    const i: Invitacion = {
-      de: persona(yo),
-      a: persona(rival),
+    const p: Pedido = {
+      de: { alumnoId: yo.id, nombre: yo.nombre, avatar: yo.avatar },
+      invitados: (rivales as AlumnoConectado[]).map((a) => ({ alumnoId: a.id, nombre: a.nombre, avatar: a.avatar, acepta: null })),
       juego,
       vence: ahora() + TIEMPOS_RETO.invitacionMs,
       timer: setTimeout(() => {
-        this.sacarInvitacion(i);
+        // Se juega con los que aceptaron.
+        for (const i of p.invitados) if (i.acepta === null) i.acepta = false;
+        this.revisar(p);
         this.ctx.avisar(true);
       }, TIEMPOS_RETO.invitacionMs),
     };
-    this.invitaciones.set(rivalId, i);
+    this.pedidos.add(p);
     return { ok: true };
   }
 
   private contestar(alumnoId: number, acepta: boolean): Ack {
-    const i = this.invitaciones.get(alumnoId);
-    if (!i) return { ok: false, error: 'Ese reto ya venció.' };
-    this.sacarInvitacion(i);
-    if (!acepta) {
-      this.rechazos.set(`${i.de.alumnoId}-${i.a.alumnoId}`, ahora() + TIEMPOS_RETO.insistirMs);
-      return { ok: true };
-    }
-    if (!this.ctx.estaConectado(i.de.alumnoId)) return { ok: false, error: `${i.de.nombre} se desconectó.` };
-    this.empezar(i.de, i.a, i.juego);
+    const p = this.invitacionDe(alumnoId);
+    const yo = p?.invitados.find((i) => i.alumnoId === alumnoId);
+    if (!p || !yo) return { ok: false, error: 'Ese reto ya venció.' };
+    if (acepta && !this.ctx.estaConectado(p.de.alumnoId)) return { ok: false, error: `${p.de.nombre} se desconectó.` };
+    yo.acepta = acepta;
+    if (!acepta) this.rechazos.set(`${p.de.alumnoId}-${alumnoId}`, ahora() + TIEMPOS_RETO.insistirMs);
+    this.revisar(p);
     return { ok: true };
+  }
+
+  /** Cuando ya contestaron todos: arranca con los que aceptaron, o se cancela si nadie aceptó. */
+  private revisar(p: Pedido, ya = false): void {
+    if (!this.pedidos.has(p)) return;
+    if (!ya && p.invitados.some((i) => i.acepta === null)) return;
+    const van = p.invitados.filter((i) => i.acepta === true && this.ctx.estaConectado(i.alumnoId));
+    this.sacarPedido(p);
+    if (van.length > 0 && this.ctx.estaConectado(p.de.alumnoId)) this.empezar([p.de, ...van.map(persona)], p.juego);
+  }
+
+  /** El que retó lo cancela entero; uno que había aceptado, se baja. */
+  private cancelar(alumnoId: number): void {
+    const p = this.esperaDe(alumnoId);
+    if (!p) return;
+    if (p.de.alumnoId === alumnoId) {
+      this.sacarPedido(p);
+      return;
+    }
+    const yo = p.invitados.find((i) => i.alumnoId === alumnoId)!;
+    yo.acepta = false;
+    this.revisar(p);
   }
 
   // --- jugar -----------------------------------------------------------------------------
 
-  private empezar(a: PersonaReto, b: PersonaReto, juego: JuegoReto): void {
-    for (const p of [a, b]) this.dejarResultado(p.alumnoId);
-    const nivel = juego === 'scratch' ? nivelDeReto(a.alumnoId, b.alumnoId) : 1;
+  private empezar(personas: PersonaReto[], juego: JuegoReto): void {
+    for (const p of personas) this.dejarResultado(p.alumnoId);
+    const nivel = juego === 'scratch' ? nivelDeReto(personas.map((p) => p.alumnoId)) : 1;
     const jugador = (p: PersonaReto): Jugador => ({
-      ...p,
+      ...persona(p),
       puntos: 0,
       errores: 0,
       aciertos: [],
       pasos: NIVELES_SCRATCH[nivel - 1]!.pasos.map(() => false),
       tiempoMs: null,
       listo: juego !== 'scratch',
+      fuera: null,
       salio: false,
       seFue: null,
     });
@@ -228,7 +272,7 @@ class Retos implements InstanciaActividad<'retos'> {
       id: this.siguienteId++,
       juego,
       fase: 'preparar',
-      jugadores: [jugador(a), jugador(b)],
+      jugadores: personas.map(jugador),
       texto: juego === 'tipeo' ? textoDeReto() : '',
       preguntas: juego === 'quiz' ? alAzar(this.preguntas, PREGUNTAS_RETO.cantidad) : [],
       nivel,
@@ -257,16 +301,14 @@ class Retos implements InstanciaActividad<'retos'> {
     });
   }
 
-  /** `culpable`: el que abandonó o se desconectó (gana el otro). */
-  private terminar(r: Reto, motivo: MotivoReto, culpable: number | null = null): void {
+  private terminar(r: Reto, motivo: MotivoReto): void {
     if (r.fase === 'fin') return;
     for (const j of r.jugadores) {
       if (j.seFue) clearTimeout(j.seFue);
       j.seFue = null;
     }
-    const [a, b] = r.jugadores;
-    const ganador = motivo === 'cortado' ? null : culpable !== null ? (a.alumnoId === culpable ? 1 : 0) : ganadorReto(a, b);
-    r.resultado = { ganador, motivo, culpable, cuando: ahora() };
+    const puestos = motivo === 'cortado' ? r.jugadores.map(() => null) : puestosReto(r.jugadores.map((j) => ({ puntos: j.puntos, tiempoMs: j.tiempoMs, fuera: j.fuera !== null })));
+    r.resultado = { puestos, motivo };
     if (motivo !== 'cortado') this.jugados++;
     // Pasado un rato, sale de la pantalla grande.
     this.fase(r, 'fin', TIEMPOS_RETO.resultadoMs, () => {
@@ -274,6 +316,18 @@ class Retos implements InstanciaActividad<'retos'> {
       this.limpiar(r);
       this.ctx.avisar(true);
     });
+  }
+
+  /** Alguien abandonó o no volvió: si queda uno solo, gana; si no, los demás siguen. */
+  private sacarJugador(r: Reto, j: Jugador, como: SalidaReto): void {
+    if (r.fase === 'fin' || j.fuera) return;
+    if (j.seFue) clearTimeout(j.seFue);
+    j.seFue = null;
+    j.fuera = como;
+    const quedan = r.jugadores.filter((x) => !x.fuera);
+    if (quedan.length <= 1) this.terminar(r, como);
+    else if (r.fase === 'juego' && r.juego === 'quiz' && quedan.every((x) => x.tiempoMs !== null)) this.terminar(r, 'jugado');
+    else if (r.fase === 'preparar' && quedan.every((x) => x.listo)) this.contar(r);
   }
 
   /** Se olvida del reto cuando nadie lo está mirando. */
@@ -297,24 +351,25 @@ class Retos implements InstanciaActividad<'retos'> {
 
   private llego(r: Reto, j: Jugador): void {
     j.tiempoMs = ahora() - r.inicio;
-    // En el quiz se espera al otro: puede tener más respuestas correctas aunque tarde más.
-    if (r.juego !== 'quiz' || r.jugadores.every((x) => x.tiempoMs !== null)) this.terminar(r, 'jugado');
+    // En el quiz se espera a todos: alguno puede tener más respuestas correctas aunque tarde más.
+    if (r.juego !== 'quiz' || r.jugadores.every((x) => x.fuera || x.tiempoMs !== null)) this.terminar(r, 'jugado');
   }
 
   private jugar(alumnoId: number, e: Extract<EnvioRetos, { retoId: number }>): Ack {
     const r = this.retos.get(Number(e.retoId));
     const j = r?.jugadores.find((x) => x.alumnoId === alumnoId);
-    if (!r || !j) return { ok: false, error: 'Ese reto ya terminó.' };
+    if (!r || !j || j.salio) return { ok: false, error: 'Ese reto ya terminó.' };
 
     if (e.tipo === 'salir') {
-      if (r.fase !== 'fin') this.terminar(r, 'abandono', alumnoId);
+      this.sacarJugador(r, j, 'abandono');
       j.salio = true;
       this.limpiar(r);
       return { ok: true };
     }
+    if (j.fuera) return { ok: false, error: 'Ya no estás en este reto.' };
     if (e.tipo === 'listo') {
       j.listo = true;
-      if (r.fase === 'preparar' && r.jugadores.every((x) => x.listo)) this.contar(r);
+      if (r.fase === 'preparar' && r.jugadores.every((x) => x.listo || x.fuera)) this.contar(r);
       return { ok: true };
     }
     if (r.fase !== 'juego') return { ok: false, error: r.fase === 'fin' ? 'El reto ya terminó.' : 'Todavía no arrancó.' };
@@ -360,6 +415,14 @@ class Retos implements InstanciaActividad<'retos'> {
   // --- actividad -------------------------------------------------------------------------
 
   accionProfe(accion: AccionRetos): Ack {
+    if (accion?.tipo === 'quizzes') {
+      if (!Array.isArray(accion.quizIds) || accion.quizIds.length > 500) return { ok: false, error: 'Datos inválidos.' };
+      this.quizIds = [...new Set(accion.quizIds.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+      guardarEstado(claveQuizzes(this.ctx.comisionId), this.quizIds);
+      this.preguntas = preguntasDe(this.quizIds);
+      this.ctx.avisar(true);
+      return { ok: true };
+    }
     const r = accion?.tipo === 'cortar' ? this.retos.get(Number(accion.retoId)) : undefined;
     if (!r || r.fase === 'fin') return { ok: false, error: 'Ese reto ya terminó.' };
     this.terminar(r, 'cortado');
@@ -377,13 +440,20 @@ class Retos implements InstanciaActividad<'retos'> {
     switch (envio?.tipo) {
       case 'retar': {
         const yo = this.ctx.conectados().find((a) => a.id === alumnoId);
-        return yo ? this.retar(yo, Number(envio.alumnoId), envio.juego) : { ok: false, error: 'Se cortó la conexión. Probá de nuevo.' };
+        if (!yo) return { ok: false, error: 'Se cortó la conexión. Probá de nuevo.' };
+        if (!Array.isArray(envio.alumnoIds)) return { ok: false, error: 'Datos inválidos.' };
+        return this.retar(yo, [...new Set(envio.alumnoIds.slice(0, 50).map(Number))], envio.juego);
       }
-      case 'cancelar': {
-        const i = this.enviada(alumnoId);
-        if (i) this.sacarInvitacion(i);
+      case 'empezar': {
+        const p = [...this.pedidos].find((x) => x.de.alumnoId === alumnoId);
+        if (!p) return { ok: false, error: 'Ese reto ya no está.' };
+        if (!p.invitados.some((i) => i.acepta === true)) return { ok: false, error: 'Todavía no aceptó nadie.' };
+        this.revisar(p, true);
         return { ok: true };
       }
+      case 'cancelar':
+        this.cancelar(alumnoId);
+        return { ok: true };
       case 'contestar':
         return this.contestar(alumnoId, envio.acepta === true);
       case 'listo':
@@ -407,11 +477,18 @@ class Retos implements InstanciaActividad<'retos'> {
   }
 
   alDesconectar(alumnoId: number): void {
-    for (const i of [this.invitaciones.get(alumnoId), this.enviada(alumnoId)]) if (i) this.sacarInvitacion(i);
+    // Un reto que todavía no arrancó no lo espera.
+    const invitado = this.invitacionDe(alumnoId);
+    const yo = invitado?.invitados.find((i) => i.alumnoId === alumnoId);
+    if (invitado && yo) {
+      yo.acepta = false;
+      this.revisar(invitado);
+    }
+    this.cancelar(alumnoId);
     const r = this.retoDe(alumnoId);
     const j = r?.jugadores.find((x) => x.alumnoId === alumnoId);
     if (r && j && r.fase === 'fin') this.limpiar(r);
-    else if (r && j && !j.seFue) j.seFue = setTimeout(() => this.terminar(r, 'desconexion', alumnoId), TIEMPOS_RETO.volverMs);
+    else if (r && j && !j.fuera && !j.seFue) j.seFue = setTimeout(() => this.sacarJugador(r, j, 'desconexion'), TIEMPOS_RETO.volverMs);
     this.ctx.avisar(true);
   }
 
@@ -421,12 +498,12 @@ class Retos implements InstanciaActividad<'retos'> {
   }
 
   destruir(): void {
-    for (const i of this.invitaciones.values()) clearTimeout(i.timer);
+    for (const p of this.pedidos) clearTimeout(p.timer);
     for (const r of this.retos.values()) {
       if (r.timer) clearTimeout(r.timer);
       for (const j of r.jugadores) if (j.seFue) clearTimeout(j.seFue);
     }
-    this.invitaciones.clear();
+    this.pedidos.clear();
     this.retos.clear();
   }
 
@@ -440,20 +517,17 @@ class Retos implements InstanciaActividad<'retos'> {
         juego: r.juego,
         fase: r.fase,
         jugadores: r.jugadores.map((j, i) => ({
-          alumnoId: j.alumnoId,
-          nombre: j.nombre,
-          avatar: j.avatar,
+          ...persona(j),
           avance: this.avance(r, j),
-          gano: r.resultado?.ganador === i,
+          puesto: r.resultado?.puestos[i] ?? null,
+          fuera: j.fuera !== null,
         })),
-        empate: r.fase === 'fin' && r.resultado?.ganador === null,
       }));
   }
 
   private duelo(r: Reto, alumnoId: number): DueloReto {
-    const i = r.jugadores[0].alumnoId === alumnoId ? 0 : 1;
-    const yo = r.jugadores[i];
-    const rival = r.jugadores[1 - i]!;
+    const i = r.jugadores.findIndex((j) => j.alumnoId === alumnoId);
+    const yo = r.jugadores[i]!;
     const t = ahora();
     const d: DueloReto = {
       id: r.id,
@@ -463,7 +537,10 @@ class Retos implements InstanciaActividad<'retos'> {
       transcurridoMs: r.fase === 'juego' ? Math.round(t - r.inicio) : 0,
       avance: this.avance(r, yo),
       termine: yo.tiempoMs !== null,
-      rival: { alumnoId: rival.alumnoId, nombre: rival.nombre, avatar: rival.avatar, avance: this.avance(r, rival), conectado: this.ctx.estaConectado(rival.alumnoId) },
+      orden: i,
+      rivales: r.jugadores
+        .filter((j) => j !== yo)
+        .map((j) => ({ ...persona(j), avance: this.avance(r, j), conectado: this.ctx.estaConectado(j.alumnoId), fuera: j.fuera })),
     };
     if (r.juego === 'tipeo' && (r.fase === 'juego' || r.fase === 'fin')) d.tipeo = { texto: r.texto, posicion: yo.puntos, errores: yo.errores };
     if (r.juego === 'scratch') d.scratch = { nivel: r.nivel, hechos: yo.pasos };
@@ -480,34 +557,58 @@ class Retos implements InstanciaActividad<'retos'> {
               texto: p.texto,
               imagen: p.imagen,
               multiplicador: 1,
-              // Sin cuál es la correcta. Los pasos para ordenar van mezclados, igual para los dos.
+              // Sin cuál es la correcta. Los pasos para ordenar van mezclados, igual para todos.
               opciones: (p.tipo === 'ordenar' ? mezclar(p.opciones, r.id * 7919 + p.id) : p.opciones).map((o) => ({ id: o.id, texto: o.texto })),
             }
           : null,
       };
     }
     if (r.resultado) {
-      const { ganador, motivo, culpable } = r.resultado;
-      d.resultado = { salida: ganador === null ? 'empate' : ganador === i ? 'gano' : 'perdio', motivo, fuiYo: culpable === alumnoId, mios: yo.puntos, suyos: rival.puntos };
+      const { puestos, motivo } = r.resultado;
+      d.resultado = {
+        puesto: puestos[i] ?? null,
+        motivo,
+        fuera: yo.fuera,
+        tabla: r.jugadores
+          .map((j, k) => ({ ...persona(j), puesto: puestos[k] ?? null, puntos: j.puntos, fuera: j.fuera, yo: j === yo }))
+          .sort((a, b) => (a.puesto ?? 0) - (b.puesto ?? 0)),
+      };
     }
     return d;
   }
 
   vista(rol: RolSocket, alumnoId?: number): VistaRetos {
     const vista: VistaRetos = { retos: rol === 'alumno' ? [] : this.tarjetas(), jugados: this.jugados };
+    if (rol === 'profe') vista.quizIds = this.quizIds;
     if (rol !== 'alumno' || alumnoId === undefined) return vista;
     const t = ahora();
-    const recibida = this.invitaciones.get(alumnoId);
-    const enviada = this.enviada(alumnoId);
+    const recibida = this.invitacionDe(alumnoId);
+    const espera = this.esperaDe(alumnoId);
     const r = this.retoDe(alumnoId);
+    const restante = (p: Pedido) => Math.max(0, Math.round(p.vence - t));
     vista.yo = {
       companeros: this.ctx
         .conectados()
         .filter((a) => a.id !== alumnoId)
         .map((a) => ({ alumnoId: a.id, nombre: a.nombre, avatar: a.avatar, libre: this.libre(a.id) })),
       hayQuiz: this.hayQuiz,
-      invitacion: recibida ? { de: recibida.de, juego: recibida.juego, restanteMs: Math.max(0, Math.round(recibida.vence - t)) } : null,
-      esperando: enviada ? { a: enviada.a, juego: enviada.juego, restanteMs: Math.max(0, Math.round(enviada.vence - t)) } : null,
+      invitacion: recibida
+        ? {
+            de: recibida.de,
+            otros: recibida.invitados.filter((x) => x.alumnoId !== alumnoId).map(persona),
+            juego: recibida.juego,
+            restanteMs: restante(recibida),
+          }
+        : null,
+      esperando: espera
+        ? {
+            de: espera.de,
+            organizo: espera.de.alumnoId === alumnoId,
+            invitados: espera.invitados.map((x) => ({ ...persona(x), acepta: x.acepta })),
+            juego: espera.juego,
+            restanteMs: restante(espera),
+          }
+        : null,
       duelo: r ? this.duelo(r, alumnoId) : null,
     };
     return vista;

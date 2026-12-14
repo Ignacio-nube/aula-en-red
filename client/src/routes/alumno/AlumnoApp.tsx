@@ -77,6 +77,7 @@ export function AlumnoApp() {
               comision={paso.comision}
               onVolver={() => setPaso({ tipo: 'comision' })}
               onElegir={(alumno) => setPaso({ tipo: 'password', comision: paso.comision, alumno })}
+              onEntrar={entrar}
             />
           )}
           {paso.tipo === 'password' && (

@@ -18,6 +18,8 @@ export interface AlumnoPublico {
   nombre: string;
   avatar: string;
   tienePassword: boolean;
+  /** Cuenta de invitado: entra sin contraseña y empieza de cero cada día. */
+  invitado: boolean;
 }
 
 export interface AlumnoConectado {

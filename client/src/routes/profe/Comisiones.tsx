@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ClipboardList, EllipsisVertical, KeyRound, Pencil, Plus, Trash2, UserPlus } from 'lucide-react';
+import { ClipboardList, Eraser, EllipsisVertical, KeyRound, Pencil, Plus, Trash2, UserPlus, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import type { AlumnoPublico, Comision } from '@aula/shared';
 import { PinAvatar } from '@/components/pd/Pin';
@@ -116,6 +116,38 @@ export function Comisiones() {
       onGuardar: async (nombre) => {
         await pedir(`/comisiones/${c.id}/alumnos`, { method: 'POST', body: { nombre } });
         await Promise.all([cargarAlumnos(), cargarComisiones()]);
+      },
+    });
+
+  const agregarInvitados = (c: Comision) =>
+    setPedidoTexto({
+      titulo: 'Agregar invitados',
+      descripcion: 'Cuentas sin contraseña (Invitado 1, Invitado 2…) para alguien que viene una vez o se olvidó la suya. Cada día que alguien las usa, empiezan de cero.',
+      etiqueta: '¿Cuántos?',
+      inicial: '2',
+      accion: 'Agregar',
+      max: 2,
+      onGuardar: async (texto) => {
+        const r = await pedir<{ agregados: string[] }>(`/comisiones/${c.id}/invitados`, { method: 'POST', body: { cantidad: Number(texto.trim()) } });
+        await Promise.all([cargarAlumnos(), cargarComisiones()]);
+        toast.success(`Agregaste ${r.agregados.join(', ')}`);
+      },
+    });
+
+  const vaciarInvitados = (c: Comision) =>
+    setConfirmacion({
+      titulo: '¿Vaciar los invitados?',
+      descripcion: 'Se borra lo que hicieron (Drive, niveles, entregas) y quedan como nuevos. Si alguno está conectado, se le cierra la sesión.',
+      accion: 'Vaciar invitados',
+      destructiva: true,
+      onConfirmar: async () => {
+        try {
+          await pedir(`/comisiones/${c.id}/invitados/vaciar`, { method: 'POST' });
+          await cargarAlumnos();
+          toast.success('Los invitados quedaron como nuevos');
+        } catch (e) {
+          toast.error(mensajeDe(e));
+        }
       },
     });
 
@@ -267,6 +299,10 @@ export function Comisiones() {
                 <ClipboardList data-icon="inline-start" />
                 Pegar lista
               </Button>
+              <Button variant="outline" onClick={() => agregarInvitados(elegida)}>
+                <UserRound data-icon="inline-start" />
+                Agregar invitados
+              </Button>
               <Button onClick={() => agregarAlumno(elegida)}>
                 <UserPlus data-icon="inline-start" />
                 Agregar alumno
@@ -279,6 +315,10 @@ export function Comisiones() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuGroup>
+                    <DropdownMenuItem disabled={!alumnos?.some((a) => a.invitado)} onSelect={() => vaciarInvitados(elegida)}>
+                      <Eraser />
+                      Vaciar invitados
+                    </DropdownMenuItem>
                     <DropdownMenuItem onSelect={() => renombrar(elegida)}>
                       <Pencil />
                       Renombrar comisión
@@ -330,7 +370,7 @@ export function Comisiones() {
                           <span className="max-sm:sr-only">Conectado</span>
                         </span>
                       )}
-                      {!a.tienePassword && <Badge variant="secondary">Sin contraseña</Badge>}
+                      {a.invitado ? <Badge variant="outline">Invitado</Badge> : !a.tienePassword && <Badge variant="secondary">Sin contraseña</Badge>}
                       <Button variant="ghost" size="icon-sm" aria-label={`Editar a ${a.nombre}`} onClick={() => setEditando(a)}>
                         <Pencil />
                       </Button>

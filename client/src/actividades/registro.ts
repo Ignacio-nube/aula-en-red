@@ -88,7 +88,7 @@ export const ACTIVIDADES: { [T in TipoActividad]: DefinicionActividad<T> } = {
   },
   retos: {
     nombre: 'Retos',
-    descripcion: 'Se retan de a dos a una carrera de tipeo, un quiz o un nivel de Scratch.',
+    descripcion: 'Se retan de 2 a 4 a una carrera de tipeo, un quiz o un nivel de Scratch.',
     icono: Swords,
     paso3: '',
     enCurso: () => true,

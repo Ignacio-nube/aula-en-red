@@ -31,7 +31,7 @@ export function alumnoDeToken(token: string | undefined): AlumnoPublico | null {
   const fila = db
     .prepare<[string, string], FilaAlumno>(
       `SELECT a.* FROM tokens t JOIN alumnos a ON a.id = t.alumno_id
-       WHERE t.token = ? AND t.rol = 'alumno' AND a.password_hash IS NOT NULL
+       WHERE t.token = ? AND t.rol = 'alumno' AND (a.password_hash IS NOT NULL OR a.invitado = 1)
          AND t.creado_en > datetime('now', ?)`,
     )
     .get(token, MODIFICADOR_SESION);
