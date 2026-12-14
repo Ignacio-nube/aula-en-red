@@ -12,7 +12,7 @@ import { iniciarRealtime } from './realtime';
 import { alumno } from './routes/alumno';
 import { csv } from './routes/csv';
 import { drive } from './routes/drive';
-import { info, urlsLocales } from './routes/info';
+import { anotarIpQueAnda, info, redesLocales } from './routes/info';
 import { presentaciones } from './routes/presentaciones';
 import { profe } from './routes/profe';
 import { quizzes } from './routes/quizzes';
@@ -34,6 +34,11 @@ for (const s of ['SIGHUP', 'SIGINT', 'SIGTERM'] as const) {
 const app = express();
 app.disable('x-powered-by');
 app.use(express.json({ limit: '1mb' }));
+// Si entra alguien desde otra compu, la dirección que usó es la que va en la pantalla grande.
+app.use((req, _res, next) => {
+  anotarIpQueAnda(req);
+  next();
+});
 
 app.use('/api', info, alumno, profe, quizzes, presentaciones, csv, resultados, tipeo, drive, scratch);
 app.use('/api', (_req, res) => {
@@ -153,13 +158,19 @@ http.on('error', (err: NodeJS.ErrnoException) => {
 });
 
 http.listen(PUERTO, '0.0.0.0', () => {
-  const urls = urlsLocales();
+  const redes = redesLocales();
   console.log('\n  Aula en Red · Punto Digital\n');
-  if (urls.length === 0) {
+  if (redes.length === 0) {
     console.log('  ⚠️  No se encontró ninguna red. Conectá la notebook al WiFi, al router o al hotspot.');
   } else {
+    const [principal, ...otras] = redes;
     console.log('  Los alumnos entran desde el navegador a:');
-    for (const url of urls) console.log(`    ${url}`);
+    console.log(`    http://${principal!.ip}:${PUERTO}   (${principal!.nombre})`);
+    if (otras.length > 0) {
+      console.log('\n  Si esa no anda, probá con:');
+      for (const r of otras) console.log(`    http://${r.ip}:${PUERTO}   (${r.nombre}${r.virtual ? ', parece una red virtual' : ''})`);
+      console.log('  La que anda se elige en el panel del profe: menú → Ajustes del curso.');
+    }
   }
   console.log(`\n  Profe:     http://localhost:${PUERTO}/profe`);
   console.log(`  Pantalla:  http://localhost:${PUERTO}/pantalla\n`);

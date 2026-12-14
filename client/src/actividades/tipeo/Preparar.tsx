@@ -116,7 +116,7 @@ export function OpcionesCarrera({
 export function PrepararTipeo({ comisionId, nombreComision }: PropsPreparar) {
   const { pedir, controlarActividad } = useProfe();
   const { textos, cargar } = useTextosTipeo();
-  const [opciones, setOpciones] = useState<OpcionesTipeo>({ textoId: 0, facil: false, limiteSeg: null });
+  const [opciones, setOpciones] = useState<OpcionesTipeo>({ textoId: 0, facil: true, limiteSeg: null });
   const [editando, setEditando] = useState<TextoTipeo | 'nuevo' | null>(null);
   const [enviando, setEnviando] = useState(false);
 

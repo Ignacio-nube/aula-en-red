@@ -229,7 +229,7 @@ Desde la PC de un alumno, o desde el celular conectado a la misma red:
 2. Si no carga, abrí una terminal en esa PC y corré `ping <IP>`:
    - **Si responde** pero la página no carga, es el firewall: volvé al punto 4.
    - **Si no responde**, las dos compus no se ven en la red: seguí con el punto 6.
-3. Si la consola muestra varias IPs, probá con cada una. La primera suele ser la correcta. Las que empiezan con `192.168.56.` o `172.` suelen ser adaptadores virtuales (VirtualBox, WSL, Docker).
+3. Si la consola muestra varias IPs, probá con cada una. Al lado dice de qué adaptador es (Wi-Fi, Ethernet…) y marca las que parecen virtuales (VirtualBox, WSL, VPN). Cuando encuentres la que anda, elegila en el panel del profe: menú → **Ajustes del curso → Dirección para entrar**, y la pantalla grande la muestra al toque. Igual, apenas un alumno entra por una dirección, la pantalla pasa a mostrar esa sola.
 
 ## 6. Si el WiFi del Punto Digital tiene "aislamiento de clientes"
 

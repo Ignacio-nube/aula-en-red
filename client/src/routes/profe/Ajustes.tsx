@@ -1,20 +1,25 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
-import { NIVELES, NOMBRE_NIVEL, type ConfigPublica, type NivelPassword } from '@aula/shared';
+import { NIVELES, NOMBRE_NIVEL, type ConfigPublica, type InfoServidor, type NivelPassword } from '@aula/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { mensajeDe } from '@/lib/api';
+import { api, mensajeDe } from '@/lib/api';
 import { useProfe } from './contexto';
+
+const AUTOMATICA = 'automatica';
 
 export function Ajustes({ abierto, onCambiarAbierto }: { abierto: boolean; onCambiarAbierto: (a: boolean) => void }) {
   const { pedir } = useProfe();
   const [config, setConfig] = useState<ConfigPublica | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<InfoServidor | null>(null);
+  const [direccion, setDireccion] = useState(AUTOMATICA);
 
   useEffect(() => {
     if (!abierto) return;
@@ -22,6 +27,12 @@ export function Ajustes({ abierto, onCambiarAbierto }: { abierto: boolean; onCam
     pedir<ConfigPublica>('/config')
       .then(setConfig)
       .catch((e) => setError(mensajeDe(e)));
+    api<InfoServidor>('/info')
+      .then((i) => {
+        setInfo(i);
+        setDireccion(i.ipElegida ?? AUTOMATICA);
+      })
+      .catch(() => {});
   }, [abierto, pedir]);
 
   const guardar = async (e: FormEvent) => {
@@ -30,6 +41,9 @@ export function Ajustes({ abierto, onCambiarAbierto }: { abierto: boolean; onCam
     setEnviando(true);
     try {
       await pedir('/config', { method: 'PATCH', body: config });
+      if (info && direccion !== (info.ipElegida ?? AUTOMATICA)) {
+        await pedir('/direccion', { method: 'PUT', body: { ip: direccion === AUTOMATICA ? null : direccion } });
+      }
       toast.success('Guardaste los ajustes');
       onCambiarAbierto(false);
     } catch (err) {
@@ -76,6 +90,31 @@ export function Ajustes({ abierto, onCambiarAbierto }: { abierto: boolean; onCam
                 </ToggleGroup>
                 <FieldDescription>Vale para las contraseñas nuevas. Las que ya existen siguen andando.</FieldDescription>
               </FieldSet>
+              {info && info.redes.length > 1 && (
+                <Field>
+                  <FieldLabel htmlFor="direccion">Dirección para entrar</FieldLabel>
+                  <Select value={direccion} onValueChange={setDireccion}>
+                    <SelectTrigger id="direccion" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value={AUTOMATICA}>Automática</SelectItem>
+                        {info.redes.map((r) => (
+                          <SelectItem key={r.ip} value={r.ip}>
+                            {r.ip} · {r.nombre}
+                            {r.virtual ? ' (virtual)' : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  <FieldDescription>
+                    Esta compu tiene más de una dirección y desde otra compu suele andar una sola. Si la de la pantalla grande no anda, elegí
+                    otra. En automática se usa la última por la que entró un alumno.
+                  </FieldDescription>
+                </Field>
+              )}
               {error && <FieldError>{error}</FieldError>}
             </FieldGroup>
           ) : error ? (

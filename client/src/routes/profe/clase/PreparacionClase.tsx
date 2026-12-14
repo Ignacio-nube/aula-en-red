@@ -73,7 +73,7 @@ export function PreparacionClase() {
   const [bonus, setBonus] = useState(true);
   const [porEquipos, setPorEquipos] = useState(false);
   const [cantidadEquipos, setCantidadEquipos] = useState(2);
-  const [facil, setFacil] = useState(false);
+  const [facil, setFacil] = useState(true);
   const [enviando, setEnviando] = useState(false);
 
   const cargar = useCallback(async () => {

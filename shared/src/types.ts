@@ -41,10 +41,23 @@ export interface ConfigPublica {
   bonusRacha: boolean;
 }
 
+/** Una dirección de la notebook en la red. */
+export interface RedLocal {
+  ip: string;
+  /** Nombre del adaptador en Windows: «Wi-Fi», «Ethernet»… */
+  nombre: string;
+  /** VirtualBox, Hyper-V, VPN…: desde otra compu casi nunca anda. */
+  virtual: boolean;
+}
+
 export interface InfoServidor extends ConfigPublica {
   /** URL principal para unirse, por ejemplo http://192.168.0.15:3000 */
   url: string;
   urls: string[];
+  /** Las mismas, con el nombre del adaptador (WiFi, Ethernet…), para que el profe elija. */
+  redes: RedLocal[];
+  /** La que eligió el profe, o null si se elige sola. */
+  ipElegida: string | null;
   /** QR de `url`, como data URL PNG generado localmente. */
   qr: string;
 }

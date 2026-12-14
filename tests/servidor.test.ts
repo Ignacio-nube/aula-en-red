@@ -1,7 +1,7 @@
 // El servidor de punta a punta: permisos, cada actividad, datos basura y cortes.
 import assert from 'node:assert/strict';
 import { after, afterEach, before, describe, it } from 'node:test';
-import type { ItemDrive, TextoTipeo } from '@aula/shared';
+import type { InfoServidor, ItemDrive, TextoTipeo } from '@aula/shared';
 import { correctaDe, hasta, PASSWORD, pausa, PREGUNTAS, SB3, Servidor, type Cliente } from './ayuda';
 
 let s: Servidor;
@@ -41,6 +41,24 @@ describe('permisos', () => {
     }
     assert.equal((await s.pedir('/comisiones', { cuerpo: { nombre: 'X' }, token: comision.alumnos[0]!.token })).status, 401);
     assert.equal((await s.pedir('/profe/login', { cuerpo: { pin: '0000' }, token: null })).status, 401);
+  });
+  it('la dirección de la pantalla: solo el profe la elige, y solo una de esta compu', async () => {
+    const info = await s.api<InfoServidor>('/info', undefined, { token: null });
+    assert.equal(info.ipElegida, null);
+    assert.deepEqual(info.urls, info.redes.map((r) => `${info.url.slice(0, info.url.indexOf('//') + 2)}${r.ip}:${new URL(info.url).port}`));
+    assert.equal((await s.pedir('/direccion', { metodo: 'PUT', cuerpo: { ip: null }, token: comision.alumnos[0]!.token })).status, 401);
+    for (const ip of ['8.8.8.8', 'x', 42, '127.0.0.1']) {
+      assert.equal((await s.pedir('/direccion', { metodo: 'PUT', cuerpo: { ip } })).status, 400, String(ip));
+    }
+    const ultima = info.redes.at(-1);
+    if (ultima) {
+      assert.ok((await s.pedir('/direccion', { metodo: 'PUT', cuerpo: { ip: ultima.ip } })).ok);
+      const ahora = await s.api<InfoServidor>('/info', undefined, { token: null });
+      assert.equal(ahora.ipElegida, ultima.ip);
+      assert.ok(ahora.url.includes(`//${ultima.ip}:`), 'la elegida va primero');
+    }
+    assert.ok((await s.pedir('/direccion', { metodo: 'PUT', cuerpo: { ip: null } })).ok);
+    assert.equal((await s.api<InfoServidor>('/info', undefined, { token: null })).ipElegida, null);
   });
   it('un alumno no entra con la contraseña de otro ni pisa una que ya existe', async () => {
     const [a] = comision.alumnos;

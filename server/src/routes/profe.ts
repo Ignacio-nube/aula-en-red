@@ -12,6 +12,7 @@ import { alCambiarAlumno, partidaActual } from '../juego/control';
 import { emitirPresencia, expulsarAlumno, getIo } from '../realtime';
 import { editarAlumno } from '../editarAlumno';
 import { agregarInvitados, MAX_INVITADOS_POR_VEZ, vaciarInvitado } from '../invitados';
+import { elegirIp, ipsLocales } from './info';
 import { error, idDe, textoLimpio } from './util';
 
 export const profe = Router();
@@ -37,6 +38,16 @@ profe.post('/profe/logout', requireProfe, (req, res) => {
 });
 
 // --- config ------------------------------------------------------------------
+
+/** La dirección que se muestra en la pantalla grande. `ip: null` vuelve a la automática. */
+profe.put('/direccion', requireProfe, (req, res) => {
+  const ip: unknown = req.body?.ip;
+  if (ip !== null && (typeof ip !== 'string' || !ipsLocales().includes(ip))) return error(res, 400, 'Esa dirección no es de esta compu.');
+  elegirIp(ip);
+  // Las pantallas vuelven a pedir /info al recibirlo: la grande cambia la dirección y el QR al toque.
+  getIo()?.emit('config:actualizar', getConfig());
+  res.json({ ok: true });
+});
 
 profe.get('/config', requireProfe, (_req, res) => {
   res.json(getConfig());
